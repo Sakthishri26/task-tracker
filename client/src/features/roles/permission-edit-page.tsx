@@ -61,7 +61,7 @@ export function PermissionEditPage({ permissionId }: { permissionId: string }) {
         {isLoading ? (
           <p className='text-muted-foreground'>Loading permission...</p>
         ) : (
-          <div className='max-w-xl space-y-5 rounded-md border p-6'>
+          <div className='max-w-xl space-y-5 rounded-md border bg-card p-6'>
             <div className='space-y-2'>
               <Label htmlFor='permission-key' requiredMarker>
                 Permission Key

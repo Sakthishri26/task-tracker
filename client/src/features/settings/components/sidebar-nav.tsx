@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react'
+import { type JSX } from 'react'
 import { useLocation, useNavigate, Link } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/components/ui/button'
@@ -22,23 +22,31 @@ type SidebarNavProps = React.HTMLAttributes<HTMLElement> & {
 export function SidebarNav({ className, items, ...props }: SidebarNavProps) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const [val, setVal] = useState(pathname ?? '/settings')
 
   const handleSelect = (e: string) => {
-    setVal(e)
     navigate({ to: e })
   }
 
   return (
     <>
       <div className='p-1 md:hidden'>
-        <Select value={val} onValueChange={handleSelect}>
-          <SelectTrigger className='h-12 sm:w-48'>
+        <Select value={pathname} onValueChange={handleSelect}>
+          <SelectTrigger
+            className={cn(
+              'h-12 sm:w-48',
+              items.some((item) => item.href === pathname) &&
+                'border-primary bg-primary/10 font-semibold text-primary'
+            )}
+          >
             <SelectValue placeholder='Theme' />
           </SelectTrigger>
           <SelectContent>
             {items.map((item) => (
-              <SelectItem key={item.href} value={item.href}>
+              <SelectItem
+                key={item.href}
+                value={item.href}
+                className='data-[state=checked]:bg-primary data-[state=checked]:font-semibold data-[state=checked]:text-primary-foreground'
+              >
                 <div className='flex gap-x-4 px-2 py-1'>
                   <span className='scale-125'>{item.icon}</span>
                   <span className='text-md'>{item.title}</span>
@@ -68,7 +76,7 @@ export function SidebarNav({ className, items, ...props }: SidebarNavProps) {
               className={cn(
                 buttonVariants({ variant: 'ghost' }),
                 pathname === item.href
-                  ? 'bg-muted hover:bg-accent'
+                  ? 'bg-primary font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground'
                   : 'hover:bg-accent hover:underline',
                 'justify-start'
               )}

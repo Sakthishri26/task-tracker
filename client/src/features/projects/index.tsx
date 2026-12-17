@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { FolderPlus, Calendar, UserCheck, Users } from 'lucide-react'
+import { FolderPlus, Calendar, Pencil, UserCheck, Users } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { Header } from '@/components/layout/header'
@@ -28,7 +28,7 @@ export function Projects() {
   return (
     <>
       <Header fixed>
-        <div className='ms-auto flex items-center space-x-4'>
+         <div className='ms-auto flex items-center gap-3'>
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
@@ -60,13 +60,15 @@ export function Projects() {
         ) : (
           <div className='grid gap-4 md:grid-cols-2 lg:grid-cols-3'>
             {projects.map((proj) => (
-              <Link
+              <Card
                 key={proj._id}
-                to='/projects/$projectId'
-                params={{ projectId: proj._id }}
-                className='block transition-transform hover:-translate-y-0.5'
+                className='flex h-full flex-col justify-between transition-transform hover:-translate-y-0.5'
               >
-                <Card className='flex h-full flex-col justify-between'>
+                <Link
+                  to='/projects/$projectId'
+                  params={{ projectId: proj._id }}
+                  className='block'
+                >
                   <CardHeader>
                     <div className='flex items-center justify-between gap-2'>
                       <Badge variant='outline'>{proj.code}</Badge>
@@ -110,13 +112,29 @@ export function Projects() {
                       </div>
                     </div>
                   </CardContent>
+                </Link>
 
-                  <CardFooter className='text-muted-foreground border-t pt-3 text-xs'>
+                <CardFooter className='flex items-center justify-between border-t pt-3 text-xs'>
+                  <span className='flex items-center text-muted-foreground'>
                     <Calendar className='mr-1.5 h-3.5 w-3.5' />
                     Due: {new Date(proj.dueDate).toLocaleDateString()}
-                  </CardFooter>
-                </Card>
-              </Link>
+                  </span>
+                  {isAdmin && (
+                    <Button
+                      asChild
+                      size='sm'
+                    >
+                      <Link
+                        to='/projects/$projectId/edit'
+                        params={{ projectId: proj._id }}
+                      >
+                        <Pencil className='h-4 w-4' />
+                        Edit
+                      </Link>
+                    </Button>
+                  )}
+                </CardFooter>
+              </Card>
             ))}
           </div>
         )}

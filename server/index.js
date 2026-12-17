@@ -30,6 +30,7 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/api/projects', require('./routes/project.routes'));
 app.use('/api/tasks', require('./routes/task.routes'));
 app.use('/api/dashboard', require('./routes/dashboard.routes'));
+app.use('/api/activity', require('./routes/activity.routes'));
 app.use('/api/roles', require('./routes/role.routes'));
 
 const seedInitialAdmin = async () => {

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { UserPlus, Pencil, Ban, CheckCircle2 } from 'lucide-react'
@@ -18,10 +19,16 @@ import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { ThemeSwitch } from '@/components/theme-switch'
+import {
+  FixedTablePagination,
+  getPageItems,
+  TABLE_PAGE_SIZE,
+} from '@/components/data-table'
 
 export function Users() {
   const queryClient = useQueryClient()
   const { auth } = useAuthStore()
+  const [page, setPage] = useState(1)
 
   const { data: users = [], isLoading } = useQuery<any[]>({
     queryKey: ['users'],
@@ -32,6 +39,9 @@ export function Users() {
     queryKey: ['designations'],
     queryFn: async () => (await api.get('/designations')).data,
   })
+  const totalPages = Math.ceil(users.length / TABLE_PAGE_SIZE)
+  const currentPage = Math.min(page, Math.max(totalPages, 1))
+  const paginatedUsers = getPageItems(users, currentPage)
 
   const getDesignationName = (designation: any) => {
     const designationId =
@@ -60,7 +70,7 @@ export function Users() {
   return (
     <>
       <Header fixed>
-        <div className='ms-auto flex items-center space-x-4'>
+        <div className='ms-auto flex items-center gap-3'>
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
@@ -81,7 +91,7 @@ export function Users() {
           </Button>
         </div>
 
-        <div className='rounded-md border'>
+        <div className='overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm'>
           <Table>
             <TableHeader>
               <TableRow>
@@ -101,11 +111,17 @@ export function Users() {
                     Loading...
                   </TableCell>
                 </TableRow>
+              ) : users.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className='h-24 text-center'>
+                    No users found.
+                  </TableCell>
+                </TableRow>
               ) : (
-                users.map((u, index) => (
+                paginatedUsers.map((u, index) => (
                   <TableRow key={u._id}>
                     <TableCell className='text-muted-foreground'>
-                      {index + 1}
+                      {(currentPage - 1) * TABLE_PAGE_SIZE + index + 1}
                     </TableCell>
                     <TableCell className='font-medium'>{u.name}</TableCell>
                     <TableCell>{u.email}</TableCell>
@@ -159,6 +175,12 @@ export function Users() {
             </TableBody>
           </Table>
         </div>
+        <FixedTablePagination
+          page={currentPage}
+          totalItems={users.length}
+          onPageChange={setPage}
+          disabled={isLoading}
+        />
       </Main>
     </>
   )

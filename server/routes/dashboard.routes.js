@@ -1,7 +1,6 @@
 const express = require('express');
 const Project = require('../models/Project');
 const Task = require('../models/Task');
-const ActivityLog = require('../models/ActivityLog');
 const { protect } = require('../middleware/auth.middleware');
 
 const router = express.Router();
@@ -87,27 +86,18 @@ router.get('/', protect, async (req, res) => {
       }
     });
 
-    const projectIds = projects.map((p) => p._id);
-    const recentActivity = await ActivityLog.find(
-      isAdmin ? {} : { project: { $in: projectIds } }
-    )
-      .populate('actor', 'name')
-      .populate('project', 'code')
-      .sort({ createdAt: -1 })
-      .limit(12)
-      .lean();
-
     res.json({
       dashboardRole,
       summary: {
         totalProjects: projects.length,
         pendingTasks: tasks.filter((t) => t.status !== 'COMPLETED').length,
         overdueCount: overdueTasks.length,
+        completedProjects: projects.filter((p) => p.status === 'COMPLETED').length,
+        completedTasks: tasks.filter((t) => t.status === 'COMPLETED').length,
       },
       projectProgress,
       workload: Array.from(workloadMap.values()),
       overdueTasks,
-      recentActivity,
     });
   } catch (err) {
     console.error('DASHBOARD ERROR:', err);

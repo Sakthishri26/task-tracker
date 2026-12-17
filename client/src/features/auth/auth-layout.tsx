@@ -6,11 +6,11 @@ type AuthLayoutProps = {
 
 export function AuthLayout({ children }: AuthLayoutProps) {
   return (
-    <div className='container grid h-svh max-w-none items-center justify-center'>
-      <div className='mx-auto flex w-full flex-col justify-center space-y-2 py-8 sm:p-8'>
-        <div className='mb-4 flex items-center justify-center'>
-          <Logo className='me-2' />
-          <h1 className='text-xl font-medium'>Task Tracker</h1>
+    <div className='flex min-h-svh w-full flex-col items-center justify-center px-4 py-8'>
+      <div className='mx-auto flex w-full max-w-[540px] flex-col justify-center space-y-6'>
+        <div className='flex w-full items-center justify-center gap-2.5'>
+          <Logo className='size-7 shrink-0' />
+          <h1 className='text-2xl font-semibold tracking-tight'>Task Tracker</h1>
         </div>
         {children}
       </div>

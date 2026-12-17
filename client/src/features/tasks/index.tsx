@@ -1,11 +1,14 @@
+import { TaskImportExport } from './components/task-import-export'
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import {
   Select,
   SelectContent,
@@ -27,9 +30,15 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { ThemeSwitch } from '@/components/theme-switch'
 import {
+  FixedTablePagination,
+  getPageItems,
+  TABLE_PAGE_SIZE,
+} from '@/components/data-table'
+import {
   formatTaskAssignees,
   getTaskAssigneeId,
   getTaskAssignees,
+  isProjectLedBy,
   isTaskAssignedTo,
 } from './task-assignees'
 
@@ -41,11 +50,32 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function Tasks() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { auth } = useAuthStore()
+  const [page, setPage] = useState(1)
   const [leadTab, setLeadTab] = useState<'MY_TASKS' | 'TEAM_TASKS'>('MY_TASKS')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [priorityFilter, setPriorityFilter] = useState('ALL')
   const [assigneeFilter, setAssigneeFilter] = useState('ALL')
+  const [taskToDelete, setTaskToDelete] = useState<{
+    _id: string
+    title: string
+  } | null>(null)
+
+  const deleteMutation = useMutation({
+    mutationFn: async (taskId: string) => api.delete(`/tasks/${taskId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      queryClient.invalidateQueries({ queryKey: ['projects'] })
+      toast.success('Task deleted')
+      setTaskToDelete(null)
+    },
+    onError: (err) =>
+      toast.error(
+        (err as { response?: { data?: { message?: string } } }).response?.data
+          ?.message || 'Failed to delete task'
+      ),
+  })
 
   const { data: tasks = [], isLoading } = useQuery<any[]>({
     queryKey: ['tasks'],
@@ -65,6 +95,7 @@ export function Tasks() {
   const isAssignedToCurrentUser = (task: any) =>
     isTaskAssignedTo(task.assignee, auth.user?.id)
   const isAssignedToTeamMember = (task: any) =>
+    isProjectLedBy(task.project?.lead, auth.user?.id) &&
     getTaskAssignees(task.assignee).some(
       (assignee) => getTaskAssigneeId(assignee) !== auth.user?.id
     )
@@ -94,11 +125,14 @@ export function Tasks() {
       return false
     return true
   })
+  const totalPages = Math.ceil(filteredTasks.length / TABLE_PAGE_SIZE)
+  const currentPage = Math.min(page, Math.max(totalPages, 1))
+  const paginatedTasks = getPageItems(filteredTasks, currentPage)
 
   return (
     <>
       <Header fixed>
-        <div className='ms-auto flex items-center space-x-4'>
+         <div className='ms-auto flex items-center gap-3'>
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
@@ -116,11 +150,20 @@ export function Tasks() {
                   : 'Your assigned tasks across all projects.'}
             </p>
           </div>
-          {canCreateTask && (
-            <Button onClick={() => navigate({ to: '/tasks/new' })}>
-              <Plus className='mr-2 h-4 w-4' /> Create Task
-            </Button>
-          )}
+          <div className='flex flex-wrap items-center gap-2'>
+            <TaskImportExport
+              statusFilter={statusFilter}
+              priorityFilter={priorityFilter}
+              assigneeFilter={assigneeFilter}
+              filteredCount={filteredTasks.length}
+              canImport={canCreateTask}
+            />
+            {canCreateTask && (
+              <Button onClick={() => navigate({ to: '/tasks/new' })}>
+                <Plus className='mr-2 h-4 w-4' /> Create Task
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Lead-Only Tabs: My Tasks vs Team Tasks */}
@@ -130,14 +173,21 @@ export function Tasks() {
             onValueChange={(v) => {
               setLeadTab(v as 'MY_TASKS' | 'TEAM_TASKS')
               setAssigneeFilter('ALL')
+              setPage(1)
             }}
             className='mb-4'
           >
             <TabsList>
-              <TabsTrigger value='MY_TASKS'>
+              <TabsTrigger
+                value='MY_TASKS'
+                className='font-medium data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:font-bold data-[state=active]:text-primary-foreground data-[state=active]:shadow-md data-[state=active]:ring-2 data-[state=active]:ring-primary/30 dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground'
+              >
                 My Tasks ({tasks.filter(isAssignedToCurrentUser).length})
               </TabsTrigger>
-              <TabsTrigger value='TEAM_TASKS'>
+              <TabsTrigger
+                value='TEAM_TASKS'
+                className='font-medium data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:font-bold data-[state=active]:text-primary-foreground data-[state=active]:shadow-md data-[state=active]:ring-2 data-[state=active]:ring-primary/30 dark:data-[state=active]:border-primary dark:data-[state=active]:bg-primary dark:data-[state=active]:text-primary-foreground'
+              >
                 Team Tasks ({tasks.filter(isAssignedToTeamMember).length})
               </TabsTrigger>
             </TabsList>
@@ -146,7 +196,13 @@ export function Tasks() {
 
         {/* Filter Bar */}
         <div className='mb-4 flex flex-wrap gap-3'>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <Select
+            value={statusFilter}
+            onValueChange={(value) => {
+              setStatusFilter(value)
+              setPage(1)
+            }}
+          >
             <SelectTrigger className='w-40'>
               <SelectValue placeholder='Status' />
             </SelectTrigger>
@@ -158,7 +214,13 @@ export function Tasks() {
             </SelectContent>
           </Select>
 
-          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+          <Select
+            value={priorityFilter}
+            onValueChange={(value) => {
+              setPriorityFilter(value)
+              setPage(1)
+            }}
+          >
             <SelectTrigger className='w-40'>
               <SelectValue placeholder='Priority' />
             </SelectTrigger>
@@ -172,7 +234,13 @@ export function Tasks() {
           </Select>
 
           {(isAdmin || (isLead && leadTab === 'TEAM_TASKS')) && (
-            <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
+            <Select
+              value={assigneeFilter}
+              onValueChange={(value) => {
+                setAssigneeFilter(value)
+                setPage(1)
+              }}
+            >
               <SelectTrigger className='w-44'>
                 <SelectValue placeholder='Assignee' />
               </SelectTrigger>
@@ -190,34 +258,41 @@ export function Tasks() {
           )}
         </div>
 
-        <div className='rounded-md border'>
+        <div className='overflow-hidden rounded-2xl border border-border/70 bg-white shadow-sm dark:bg-card'>
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className='w-16'>S.No</TableHead>
                 <TableHead>Project</TableHead>
                 <TableHead>Title</TableHead>
                 <TableHead>Assigned To</TableHead>
+                <TableHead>Assigner</TableHead>
                 <TableHead>Priority</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Create Date</TableHead>
                 <TableHead>Due Date</TableHead>
+                <TableHead>Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className='h-24 text-center'>
+                  <TableCell colSpan={10} className='h-24 text-center'>
                     Loading tasks...
                   </TableCell>
                 </TableRow>
               ) : filteredTasks.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className='h-24 text-center'>
+                  <TableCell colSpan={10} className='h-24 text-center'>
                     No tasks found in this view.
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredTasks.map((t) => (
+                paginatedTasks.map((t, index) => (
                   <TableRow key={t._id}>
+                    <TableCell className='text-muted-foreground'>
+                      {(currentPage - 1) * TABLE_PAGE_SIZE + index + 1}
+                    </TableCell>
                     <TableCell>
                       {t.project?._id ? (
                         <Link
@@ -247,6 +322,7 @@ export function Tasks() {
                     <TableCell>
                       {formatTaskAssignees(t.assignee, t.project?.lead)}
                     </TableCell>
+                    <TableCell>{t.createdBy?.name || '-'}</TableCell>
                     <TableCell>
                       <Badge
                         variant={
@@ -268,7 +344,57 @@ export function Tasks() {
                       </Badge>
                     </TableCell>
                     <TableCell className='text-xs text-muted-foreground'>
+                      {t.createdAt
+                        ? new Date(t.createdAt).toLocaleDateString()
+                        : '-'}
+                    </TableCell>
+                    <TableCell className='text-xs text-muted-foreground'>
                       {new Date(t.dueDate).toLocaleDateString()}
+                    </TableCell>
+                    <TableCell>
+                      <div className='flex items-center gap-1'>
+                        <Button
+                          variant='ghost'
+                          size='icon'
+                          aria-label={`View ${t.title}`}
+                          title='View task details'
+                          onClick={() =>
+                            navigate({
+                              to: '/tasks/$taskId',
+                              params: { taskId: t._id },
+                            })
+                          }
+                        >
+                          <Eye className='h-4 w-4' />
+                        </Button>
+                        {isAdmin || isProjectLedBy(t.project?.lead, auth.user?.id) ? (
+                          <>
+                            <Button
+                              variant='ghost'
+                              size='icon'
+                              aria-label={`Edit ${t.title}`}
+                              title='Edit task'
+                              onClick={() =>
+                                navigate({
+                                  to: '/tasks/$taskId/edit',
+                                  params: { taskId: t._id },
+                                })
+                              }
+                            >
+                              <Pencil className='h-4 w-4' />
+                            </Button>
+                            <Button
+                              variant='ghost'
+                              size='icon'
+                              aria-label={`Delete ${t.title}`}
+                              title='Delete task'
+                              onClick={() => setTaskToDelete(t)}
+                            >
+                              <Trash2 className='h-4 w-4 text-destructive' />
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))
@@ -276,6 +402,30 @@ export function Tasks() {
             </TableBody>
           </Table>
         </div>
+        <FixedTablePagination
+          page={currentPage}
+          totalItems={filteredTasks.length}
+          onPageChange={setPage}
+          disabled={isLoading}
+        />
+        <ConfirmDialog
+          open={!!taskToDelete}
+          onOpenChange={(open) => {
+            if (!open && !deleteMutation.isPending) setTaskToDelete(null)
+          }}
+          title='Delete task?'
+          desc={
+            taskToDelete
+              ? `Are you sure you want to delete "${taskToDelete.title}"? This action cannot be undone.`
+              : ''
+          }
+          confirmText='Delete'
+          destructive
+          isLoading={deleteMutation.isPending}
+          handleConfirm={() => {
+            if (taskToDelete) deleteMutation.mutate(taskToDelete._id)
+          }}
+        />
       </Main>
     </>
   )

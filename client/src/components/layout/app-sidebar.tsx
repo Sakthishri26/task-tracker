@@ -37,10 +37,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         !isAdmin &&
         (item.url === '/users' ||
           item.url === '/roles' ||
-          item.url === '/designations')
+          item.url === '/designations' ||
+          item.url === '/activity')
       ) {
         return false
       }
+      if (!isAdmin && !isLead && (item.url === '/projects' || item.url === '/project-health-report' || item.url === '/workload-planner')) {
+        return false
+      }
+
       // Hide Projects link for regular Members (visible to Admin and Project Leads only)
       if (!isAdmin && !isLead && item.url === '/projects') {
         return false

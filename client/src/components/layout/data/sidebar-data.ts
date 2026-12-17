@@ -1,6 +1,7 @@
 import {
   Briefcase,
   Command,
+  Activity,
   FolderKanban,
   LayoutDashboard,
   ListTodo,
@@ -8,6 +9,7 @@ import {
   ShieldCheck,
   UserCog,
   Users,
+  CalendarRange
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -15,7 +17,7 @@ export const sidebarData: SidebarData = {
   user: {
     name: 'System Admin',
     email: 'admin@tasktracker.com',
-    avatar: '/avatars/shadcn.jpg',
+    avatar: '',
   },
   teams: [
     {
@@ -39,9 +41,24 @@ export const sidebarData: SidebarData = {
           icon: FolderKanban,
         },
         {
+          title: 'Project Health Report',
+          url: '/project-health-report',
+          icon: Activity,
+        },
+        {
           title: 'Tasks',
           url: '/tasks',
           icon: ListTodo,
+        },
+        {
+          title: 'Workload Planner',
+          url: '/workload-planner',
+          icon: CalendarRange,
+       },
+        {
+          title: 'Activity',
+          url: '/activity',
+          icon: Activity,
         },
         {
           title: 'Users',
@@ -77,11 +94,7 @@ export const sidebarData: SidebarData = {
               url: '/settings/appearance',
               icon: Command,
             },
-            {
-              title: 'Notifications',
-              url: '/settings/notifications',
-              icon: Command,
-            }
+            
           ],
         },
       ],

@@ -1,6 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { FolderKanban, ListTodo, AlertTriangle } from 'lucide-react'
+import {
+  FolderKanban,
+  ListTodo,
+  AlertTriangle,
+  CheckCircle2,
+} from 'lucide-react'
 import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,6 +25,8 @@ export function Dashboard() {
     totalProjects: 0,
     pendingTasks: 0,
     overdueCount: 0,
+    completedProjects: 0,
+    completedTasks: 0,
   }
   const roleLabel =
     data?.dashboardRole === 'ADMIN'
@@ -31,7 +38,7 @@ export function Dashboard() {
   return (
     <>
       <Header fixed>
-        <div className='ms-auto flex items-center space-x-4'>
+        <div className='ms-auto flex items-center gap-3'>
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
@@ -45,15 +52,10 @@ export function Dashboard() {
             </h1>
             <p className='mt-1 text-sm text-muted-foreground'>{roleLabel}</p>
           </div>
-          <Badge
-            variant='outline'
-            className='rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-primary'
-          >
-            {data?.dashboardRole || 'LOADING'}
-          </Badge>
+          
         </div>
 
-        <div className='grid gap-4 sm:grid-cols-3'>
+        <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
           <Card className='overflow-hidden rounded-2xl border-0 bg-gradient-to-br from-emerald-950 via-emerald-800 to-emerald-700 text-white shadow-lg shadow-emerald-950/10 dark:from-emerald-900 dark:via-emerald-800 dark:to-teal-800'>
             <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
               <CardTitle className='text-sm font-medium text-white/80'>
@@ -108,6 +110,31 @@ export function Dashboard() {
               <p className='text-xs text-muted-foreground'>Past due date</p>
             </CardContent>
           </Card>
+
+          <Card className='rounded-2xl border-border/70 bg-card shadow-sm transition-shadow hover:shadow-md'>
+            <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
+              <CardTitle className='text-sm font-medium text-emerald-700 dark:text-emerald-400'>
+                Completed
+              </CardTitle>
+              <div className='rounded-xl bg-emerald-500/10 p-2 text-emerald-700 dark:text-emerald-400'>
+                <CheckCircle2 className='size-4' />
+              </div>
+            </CardHeader>
+            <CardContent className='grid grid-cols-2 gap-3'>
+              <div>
+                <div className='text-2xl font-semibold tracking-tight'>
+                  {summary.completedProjects}
+                </div>
+                <p className='text-xs text-muted-foreground'>Projects</p>
+              </div>
+              <div>
+                <div className='text-2xl font-semibold tracking-tight'>
+                  {summary.completedTasks}
+                </div>
+                <p className='text-xs text-muted-foreground'>Tasks</p>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
         {isLoading ? (
@@ -116,13 +143,7 @@ export function Dashboard() {
           <>
             <ProjectProgressList items={data?.projectProgress || []} />
 
-            <div
-              className={
-                data?.dashboardRole === 'ADMIN'
-                  ? 'grid gap-4 xl:grid-cols-2'
-                  : 'grid gap-4'
-              }
-            >
+            <div className='grid gap-4'>
               <Card className='rounded-2xl border-border/70 bg-card shadow-sm'>
                 <CardHeader>
                   <CardTitle className='text-base font-semibold'>
@@ -157,37 +178,6 @@ export function Dashboard() {
                   )}
                 </CardContent>
               </Card>
-
-              {data?.dashboardRole === 'ADMIN' && (
-                <Card className='rounded-2xl border-border/70 bg-card shadow-sm'>
-                  <CardHeader>
-                    <CardTitle className='text-base font-semibold'>
-                      Recent Activity
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className='space-y-2'>
-                    {(data?.recentActivity || []).length === 0 ? (
-                      <p className='text-sm text-muted-foreground'>
-                        No recent activity.
-                      </p>
-                    ) : (
-                      data.recentActivity.map((a: any) => (
-                        <div
-                          key={a._id}
-                          className='flex justify-between border-b pb-2 text-xs last:border-0'
-                        >
-                          <span>
-                            <strong>{a.actor?.name}</strong>: {a.details}
-                          </span>
-                          <span className='text-muted-foreground'>
-                            {new Date(a.createdAt).toLocaleDateString()}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </CardContent>
-                </Card>
-              )}
             </div>
           </>
         )}

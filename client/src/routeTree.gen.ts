@@ -20,20 +20,24 @@ import { Route as errors401RouteImport } from './routes/(errors)/401'
 import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
 import { Route as authSignIn2RouteImport } from './routes/(auth)/sign-in-2'
 import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
+import { Route as authResetPasswordRouteImport } from './routes/(auth)/reset-password'
 import { Route as authOtpRouteImport } from './routes/(auth)/otp'
 import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
 import { Route as ClerkAuthenticatedRouteRouteImport } from './routes/clerk/_authenticated/route'
 import { Route as ClerkauthRouteRouteImport } from './routes/clerk/(auth)/route'
 import { Route as AuthenticatedSettingsRouteRouteImport } from './routes/_authenticated/settings/route'
+import { Route as AuthenticatedWorkloadPlannerIndexRouteImport } from './routes/_authenticated/workload-planner/index'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authenticated/tasks/index'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as AuthenticatedRolesIndexRouteImport } from './routes/_authenticated/roles/index'
 import { Route as AuthenticatedProjectsIndexRouteImport } from './routes/_authenticated/projects/index'
+import { Route as AuthenticatedProjectHealthReportIndexRouteImport } from './routes/_authenticated/project-health-report/index'
 import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
 import { Route as AuthenticatedDesignationsIndexRouteImport } from './routes/_authenticated/designations/index'
 import { Route as AuthenticatedChatsIndexRouteImport } from './routes/_authenticated/chats/index'
 import { Route as AuthenticatedAppsIndexRouteImport } from './routes/_authenticated/apps/index'
+import { Route as AuthenticatedActivityIndexRouteImport } from './routes/_authenticated/activity/index'
 import { Route as ClerkAuthenticatedUserManagementRouteImport } from './routes/clerk/_authenticated/user-management'
 import { Route as ClerkauthSignUpRouteImport } from './routes/clerk/(auth)/sign-up'
 import { Route as ClerkauthSignInRouteImport } from './routes/clerk/(auth)/sign-in'
@@ -46,8 +50,10 @@ import { Route as AuthenticatedSettingsAppearanceRouteImport } from './routes/_a
 import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
 import { Route as AuthenticatedProjectsNewRouteImport } from './routes/_authenticated/projects/new'
 import { Route as AuthenticatedProjectsProjectIdRouteImport } from './routes/_authenticated/projects/$projectId'
+import { Route as AuthenticatedProjectHealthReportProjectIdRouteImport } from './routes/_authenticated/project-health-report/$projectId'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedDesignationsNewRouteImport } from './routes/_authenticated/designations/new'
+import { Route as AuthenticatedWorkloadPlannerTaskIdReassignRouteImport } from './routes/_authenticated/workload-planner/$taskId/reassign'
 import { Route as AuthenticatedUsersUserIdEditRouteImport } from './routes/_authenticated/users.$userId.edit'
 import { Route as AuthenticatedTasksTaskIdEditRouteImport } from './routes/_authenticated/tasks.$taskId.edit'
 import { Route as AuthenticatedRolesRoleIdEditRouteImport } from './routes/_authenticated/roles.$roleId.edit'
@@ -109,6 +115,11 @@ const authSignInRoute = authSignInRouteImport.update({
   path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
+const authResetPasswordRoute = authResetPasswordRouteImport.update({
+  id: '/(auth)/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const authOtpRoute = authOtpRouteImport.update({
   id: '/(auth)/otp',
   path: '/otp',
@@ -131,6 +142,12 @@ const AuthenticatedSettingsRouteRoute =
   AuthenticatedSettingsRouteRouteImport.update({
     id: '/settings',
     path: '/settings',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedWorkloadPlannerIndexRoute =
+  AuthenticatedWorkloadPlannerIndexRouteImport.update({
+    id: '/workload-planner/',
+    path: '/workload-planner/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedUsersIndexRoute = AuthenticatedUsersIndexRouteImport.update({
@@ -160,6 +177,12 @@ const AuthenticatedProjectsIndexRoute =
     path: '/projects/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedProjectHealthReportIndexRoute =
+  AuthenticatedProjectHealthReportIndexRouteImport.update({
+    id: '/project-health-report/',
+    path: '/project-health-report/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedHelpCenterIndexRoute =
   AuthenticatedHelpCenterIndexRouteImport.update({
     id: '/help-center/',
@@ -182,6 +205,12 @@ const AuthenticatedAppsIndexRoute = AuthenticatedAppsIndexRouteImport.update({
   path: '/apps/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedActivityIndexRoute =
+  AuthenticatedActivityIndexRouteImport.update({
+    id: '/activity/',
+    path: '/activity/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const ClerkAuthenticatedUserManagementRoute =
   ClerkAuthenticatedUserManagementRouteImport.update({
     id: '/user-management',
@@ -250,6 +279,12 @@ const AuthenticatedProjectsProjectIdRoute =
     path: '/projects/$projectId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedProjectHealthReportProjectIdRoute =
+  AuthenticatedProjectHealthReportProjectIdRouteImport.update({
+    id: '/project-health-report/$projectId',
+    path: '/project-health-report/$projectId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedErrorsErrorRoute =
   AuthenticatedErrorsErrorRouteImport.update({
     id: '/errors/$error',
@@ -260,6 +295,12 @@ const AuthenticatedDesignationsNewRoute =
   AuthenticatedDesignationsNewRouteImport.update({
     id: '/designations/new',
     path: '/designations/new',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedWorkloadPlannerTaskIdReassignRoute =
+  AuthenticatedWorkloadPlannerTaskIdReassignRouteImport.update({
+    id: '/workload-planner/$taskId/reassign',
+    path: '/workload-planner/$taskId/reassign',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedUsersUserIdEditRoute =
@@ -305,6 +346,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
   '/forgot-password': typeof authForgotPasswordRoute
   '/otp': typeof authOtpRoute
+  '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/sign-in-2': typeof authSignIn2Route
   '/sign-up': typeof authSignUpRoute
@@ -315,6 +357,7 @@ export interface FileRoutesByFullPath {
   '/503': typeof errors503Route
   '/designations/new': typeof AuthenticatedDesignationsNewRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/project-health-report/$projectId': typeof AuthenticatedProjectHealthReportProjectIdRoute
   '/projects/$projectId': typeof AuthenticatedProjectsProjectIdRouteWithChildren
   '/projects/new': typeof AuthenticatedProjectsNewRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
@@ -327,26 +370,31 @@ export interface FileRoutesByFullPath {
   '/clerk/sign-in': typeof ClerkauthSignInRoute
   '/clerk/sign-up': typeof ClerkauthSignUpRoute
   '/clerk/user-management': typeof ClerkAuthenticatedUserManagementRoute
+  '/activity/': typeof AuthenticatedActivityIndexRoute
   '/apps/': typeof AuthenticatedAppsIndexRoute
   '/chats/': typeof AuthenticatedChatsIndexRoute
   '/designations/': typeof AuthenticatedDesignationsIndexRoute
   '/help-center/': typeof AuthenticatedHelpCenterIndexRoute
+  '/project-health-report/': typeof AuthenticatedProjectHealthReportIndexRoute
   '/projects/': typeof AuthenticatedProjectsIndexRoute
   '/roles/': typeof AuthenticatedRolesIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/tasks/': typeof AuthenticatedTasksIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
+  '/workload-planner/': typeof AuthenticatedWorkloadPlannerIndexRoute
   '/designations/$designationId/edit': typeof AuthenticatedDesignationsDesignationIdEditRoute
   '/projects/$projectId/edit': typeof AuthenticatedProjectsProjectIdEditRoute
   '/roles/$roleId/edit': typeof AuthenticatedRolesRoleIdEditRoute
   '/tasks/$taskId/edit': typeof AuthenticatedTasksTaskIdEditRoute
   '/users/$userId/edit': typeof AuthenticatedUsersUserIdEditRoute
+  '/workload-planner/$taskId/reassign': typeof AuthenticatedWorkloadPlannerTaskIdReassignRoute
   '/roles/permissions/$permissionId/edit': typeof AuthenticatedRolesPermissionsPermissionIdEditRoute
 }
 export interface FileRoutesByTo {
   '/clerk': typeof ClerkAuthenticatedRouteRouteWithChildren
   '/forgot-password': typeof authForgotPasswordRoute
   '/otp': typeof authOtpRoute
+  '/reset-password': typeof authResetPasswordRoute
   '/sign-in': typeof authSignInRoute
   '/sign-in-2': typeof authSignIn2Route
   '/sign-up': typeof authSignUpRoute
@@ -358,6 +406,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/designations/new': typeof AuthenticatedDesignationsNewRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/project-health-report/$projectId': typeof AuthenticatedProjectHealthReportProjectIdRoute
   '/projects/$projectId': typeof AuthenticatedProjectsProjectIdRouteWithChildren
   '/projects/new': typeof AuthenticatedProjectsNewRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
@@ -370,20 +419,24 @@ export interface FileRoutesByTo {
   '/clerk/sign-in': typeof ClerkauthSignInRoute
   '/clerk/sign-up': typeof ClerkauthSignUpRoute
   '/clerk/user-management': typeof ClerkAuthenticatedUserManagementRoute
+  '/activity': typeof AuthenticatedActivityIndexRoute
   '/apps': typeof AuthenticatedAppsIndexRoute
   '/chats': typeof AuthenticatedChatsIndexRoute
   '/designations': typeof AuthenticatedDesignationsIndexRoute
   '/help-center': typeof AuthenticatedHelpCenterIndexRoute
+  '/project-health-report': typeof AuthenticatedProjectHealthReportIndexRoute
   '/projects': typeof AuthenticatedProjectsIndexRoute
   '/roles': typeof AuthenticatedRolesIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/tasks': typeof AuthenticatedTasksIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
+  '/workload-planner': typeof AuthenticatedWorkloadPlannerIndexRoute
   '/designations/$designationId/edit': typeof AuthenticatedDesignationsDesignationIdEditRoute
   '/projects/$projectId/edit': typeof AuthenticatedProjectsProjectIdEditRoute
   '/roles/$roleId/edit': typeof AuthenticatedRolesRoleIdEditRoute
   '/tasks/$taskId/edit': typeof AuthenticatedTasksTaskIdEditRoute
   '/users/$userId/edit': typeof AuthenticatedUsersUserIdEditRoute
+  '/workload-planner/$taskId/reassign': typeof AuthenticatedWorkloadPlannerTaskIdReassignRoute
   '/roles/permissions/$permissionId/edit': typeof AuthenticatedRolesPermissionsPermissionIdEditRoute
 }
 export interface FileRoutesById {
@@ -395,6 +448,7 @@ export interface FileRoutesById {
   '/clerk/_authenticated': typeof ClerkAuthenticatedRouteRouteWithChildren
   '/(auth)/forgot-password': typeof authForgotPasswordRoute
   '/(auth)/otp': typeof authOtpRoute
+  '/(auth)/reset-password': typeof authResetPasswordRoute
   '/(auth)/sign-in': typeof authSignInRoute
   '/(auth)/sign-in-2': typeof authSignIn2Route
   '/(auth)/sign-up': typeof authSignUpRoute
@@ -406,6 +460,7 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/designations/new': typeof AuthenticatedDesignationsNewRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/_authenticated/project-health-report/$projectId': typeof AuthenticatedProjectHealthReportProjectIdRoute
   '/_authenticated/projects/$projectId': typeof AuthenticatedProjectsProjectIdRouteWithChildren
   '/_authenticated/projects/new': typeof AuthenticatedProjectsNewRoute
   '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
@@ -418,20 +473,24 @@ export interface FileRoutesById {
   '/clerk/(auth)/sign-in': typeof ClerkauthSignInRoute
   '/clerk/(auth)/sign-up': typeof ClerkauthSignUpRoute
   '/clerk/_authenticated/user-management': typeof ClerkAuthenticatedUserManagementRoute
+  '/_authenticated/activity/': typeof AuthenticatedActivityIndexRoute
   '/_authenticated/apps/': typeof AuthenticatedAppsIndexRoute
   '/_authenticated/chats/': typeof AuthenticatedChatsIndexRoute
   '/_authenticated/designations/': typeof AuthenticatedDesignationsIndexRoute
   '/_authenticated/help-center/': typeof AuthenticatedHelpCenterIndexRoute
+  '/_authenticated/project-health-report/': typeof AuthenticatedProjectHealthReportIndexRoute
   '/_authenticated/projects/': typeof AuthenticatedProjectsIndexRoute
   '/_authenticated/roles/': typeof AuthenticatedRolesIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/tasks/': typeof AuthenticatedTasksIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
+  '/_authenticated/workload-planner/': typeof AuthenticatedWorkloadPlannerIndexRoute
   '/_authenticated/designations/$designationId/edit': typeof AuthenticatedDesignationsDesignationIdEditRoute
   '/_authenticated/projects/$projectId/edit': typeof AuthenticatedProjectsProjectIdEditRoute
   '/_authenticated/roles/$roleId/edit': typeof AuthenticatedRolesRoleIdEditRoute
   '/_authenticated/tasks/$taskId/edit': typeof AuthenticatedTasksTaskIdEditRoute
   '/_authenticated/users/$userId/edit': typeof AuthenticatedUsersUserIdEditRoute
+  '/_authenticated/workload-planner/$taskId/reassign': typeof AuthenticatedWorkloadPlannerTaskIdReassignRoute
   '/_authenticated/roles/permissions/$permissionId/edit': typeof AuthenticatedRolesPermissionsPermissionIdEditRoute
 }
 export interface FileRouteTypes {
@@ -442,6 +501,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/forgot-password'
     | '/otp'
+    | '/reset-password'
     | '/sign-in'
     | '/sign-in-2'
     | '/sign-up'
@@ -452,6 +512,7 @@ export interface FileRouteTypes {
     | '/503'
     | '/designations/new'
     | '/errors/$error'
+    | '/project-health-report/$projectId'
     | '/projects/$projectId'
     | '/projects/new'
     | '/settings/account'
@@ -464,26 +525,31 @@ export interface FileRouteTypes {
     | '/clerk/sign-in'
     | '/clerk/sign-up'
     | '/clerk/user-management'
+    | '/activity/'
     | '/apps/'
     | '/chats/'
     | '/designations/'
     | '/help-center/'
+    | '/project-health-report/'
     | '/projects/'
     | '/roles/'
     | '/settings/'
     | '/tasks/'
     | '/users/'
+    | '/workload-planner/'
     | '/designations/$designationId/edit'
     | '/projects/$projectId/edit'
     | '/roles/$roleId/edit'
     | '/tasks/$taskId/edit'
     | '/users/$userId/edit'
+    | '/workload-planner/$taskId/reassign'
     | '/roles/permissions/$permissionId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/clerk'
     | '/forgot-password'
     | '/otp'
+    | '/reset-password'
     | '/sign-in'
     | '/sign-in-2'
     | '/sign-up'
@@ -495,6 +561,7 @@ export interface FileRouteTypes {
     | '/'
     | '/designations/new'
     | '/errors/$error'
+    | '/project-health-report/$projectId'
     | '/projects/$projectId'
     | '/projects/new'
     | '/settings/account'
@@ -507,20 +574,24 @@ export interface FileRouteTypes {
     | '/clerk/sign-in'
     | '/clerk/sign-up'
     | '/clerk/user-management'
+    | '/activity'
     | '/apps'
     | '/chats'
     | '/designations'
     | '/help-center'
+    | '/project-health-report'
     | '/projects'
     | '/roles'
     | '/settings'
     | '/tasks'
     | '/users'
+    | '/workload-planner'
     | '/designations/$designationId/edit'
     | '/projects/$projectId/edit'
     | '/roles/$roleId/edit'
     | '/tasks/$taskId/edit'
     | '/users/$userId/edit'
+    | '/workload-planner/$taskId/reassign'
     | '/roles/permissions/$permissionId/edit'
   id:
     | '__root__'
@@ -531,6 +602,7 @@ export interface FileRouteTypes {
     | '/clerk/_authenticated'
     | '/(auth)/forgot-password'
     | '/(auth)/otp'
+    | '/(auth)/reset-password'
     | '/(auth)/sign-in'
     | '/(auth)/sign-in-2'
     | '/(auth)/sign-up'
@@ -542,6 +614,7 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/designations/new'
     | '/_authenticated/errors/$error'
+    | '/_authenticated/project-health-report/$projectId'
     | '/_authenticated/projects/$projectId'
     | '/_authenticated/projects/new'
     | '/_authenticated/settings/account'
@@ -554,20 +627,24 @@ export interface FileRouteTypes {
     | '/clerk/(auth)/sign-in'
     | '/clerk/(auth)/sign-up'
     | '/clerk/_authenticated/user-management'
+    | '/_authenticated/activity/'
     | '/_authenticated/apps/'
     | '/_authenticated/chats/'
     | '/_authenticated/designations/'
     | '/_authenticated/help-center/'
+    | '/_authenticated/project-health-report/'
     | '/_authenticated/projects/'
     | '/_authenticated/roles/'
     | '/_authenticated/settings/'
     | '/_authenticated/tasks/'
     | '/_authenticated/users/'
+    | '/_authenticated/workload-planner/'
     | '/_authenticated/designations/$designationId/edit'
     | '/_authenticated/projects/$projectId/edit'
     | '/_authenticated/roles/$roleId/edit'
     | '/_authenticated/tasks/$taskId/edit'
     | '/_authenticated/users/$userId/edit'
+    | '/_authenticated/workload-planner/$taskId/reassign'
     | '/_authenticated/roles/permissions/$permissionId/edit'
   fileRoutesById: FileRoutesById
 }
@@ -576,6 +653,7 @@ export interface RootRouteChildren {
   ClerkRouteRoute: typeof ClerkRouteRouteWithChildren
   authForgotPasswordRoute: typeof authForgotPasswordRoute
   authOtpRoute: typeof authOtpRoute
+  authResetPasswordRoute: typeof authResetPasswordRoute
   authSignInRoute: typeof authSignInRoute
   authSignIn2Route: typeof authSignIn2Route
   authSignUpRoute: typeof authSignUpRoute
@@ -665,6 +743,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authSignInRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/(auth)/reset-password': {
+      id: '/(auth)/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof authResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(auth)/otp': {
       id: '/(auth)/otp'
       path: '/otp'
@@ -698,6 +783,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AuthenticatedSettingsRouteRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/workload-planner/': {
+      id: '/_authenticated/workload-planner/'
+      path: '/workload-planner'
+      fullPath: '/workload-planner/'
+      preLoaderRoute: typeof AuthenticatedWorkloadPlannerIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/users/': {
@@ -735,6 +827,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProjectsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/project-health-report/': {
+      id: '/_authenticated/project-health-report/'
+      path: '/project-health-report'
+      fullPath: '/project-health-report/'
+      preLoaderRoute: typeof AuthenticatedProjectHealthReportIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/help-center/': {
       id: '/_authenticated/help-center/'
       path: '/help-center'
@@ -761,6 +860,13 @@ declare module '@tanstack/react-router' {
       path: '/apps'
       fullPath: '/apps/'
       preLoaderRoute: typeof AuthenticatedAppsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/activity/': {
+      id: '/_authenticated/activity/'
+      path: '/activity'
+      fullPath: '/activity/'
+      preLoaderRoute: typeof AuthenticatedActivityIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/clerk/_authenticated/user-management': {
@@ -847,6 +953,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProjectsProjectIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/project-health-report/$projectId': {
+      id: '/_authenticated/project-health-report/$projectId'
+      path: '/project-health-report/$projectId'
+      fullPath: '/project-health-report/$projectId'
+      preLoaderRoute: typeof AuthenticatedProjectHealthReportProjectIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/errors/$error': {
       id: '/_authenticated/errors/$error'
       path: '/errors/$error'
@@ -859,6 +972,13 @@ declare module '@tanstack/react-router' {
       path: '/designations/new'
       fullPath: '/designations/new'
       preLoaderRoute: typeof AuthenticatedDesignationsNewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/workload-planner/$taskId/reassign': {
+      id: '/_authenticated/workload-planner/$taskId/reassign'
+      path: '/workload-planner/$taskId/reassign'
+      fullPath: '/workload-planner/$taskId/reassign'
+      preLoaderRoute: typeof AuthenticatedWorkloadPlannerTaskIdReassignRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/users/$userId/edit': {
@@ -963,22 +1083,27 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedDesignationsNewRoute: typeof AuthenticatedDesignationsNewRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
+  AuthenticatedProjectHealthReportProjectIdRoute: typeof AuthenticatedProjectHealthReportProjectIdRoute
   AuthenticatedProjectsProjectIdRoute: typeof AuthenticatedProjectsProjectIdRouteWithChildren
   AuthenticatedProjectsNewRoute: typeof AuthenticatedProjectsNewRoute
   AuthenticatedTasksTaskIdRoute: typeof AuthenticatedTasksTaskIdRouteWithChildren
   AuthenticatedTasksNewRoute: typeof AuthenticatedTasksNewRoute
   AuthenticatedUsersNewRoute: typeof AuthenticatedUsersNewRoute
+  AuthenticatedActivityIndexRoute: typeof AuthenticatedActivityIndexRoute
   AuthenticatedAppsIndexRoute: typeof AuthenticatedAppsIndexRoute
   AuthenticatedChatsIndexRoute: typeof AuthenticatedChatsIndexRoute
   AuthenticatedDesignationsIndexRoute: typeof AuthenticatedDesignationsIndexRoute
   AuthenticatedHelpCenterIndexRoute: typeof AuthenticatedHelpCenterIndexRoute
+  AuthenticatedProjectHealthReportIndexRoute: typeof AuthenticatedProjectHealthReportIndexRoute
   AuthenticatedProjectsIndexRoute: typeof AuthenticatedProjectsIndexRoute
   AuthenticatedRolesIndexRoute: typeof AuthenticatedRolesIndexRoute
   AuthenticatedTasksIndexRoute: typeof AuthenticatedTasksIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
+  AuthenticatedWorkloadPlannerIndexRoute: typeof AuthenticatedWorkloadPlannerIndexRoute
   AuthenticatedDesignationsDesignationIdEditRoute: typeof AuthenticatedDesignationsDesignationIdEditRoute
   AuthenticatedRolesRoleIdEditRoute: typeof AuthenticatedRolesRoleIdEditRoute
   AuthenticatedUsersUserIdEditRoute: typeof AuthenticatedUsersUserIdEditRoute
+  AuthenticatedWorkloadPlannerTaskIdReassignRoute: typeof AuthenticatedWorkloadPlannerTaskIdReassignRoute
   AuthenticatedRolesPermissionsPermissionIdEditRoute: typeof AuthenticatedRolesPermissionsPermissionIdEditRoute
 }
 
@@ -987,24 +1112,33 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedDesignationsNewRoute: AuthenticatedDesignationsNewRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
+  AuthenticatedProjectHealthReportProjectIdRoute:
+    AuthenticatedProjectHealthReportProjectIdRoute,
   AuthenticatedProjectsProjectIdRoute:
     AuthenticatedProjectsProjectIdRouteWithChildren,
   AuthenticatedProjectsNewRoute: AuthenticatedProjectsNewRoute,
   AuthenticatedTasksTaskIdRoute: AuthenticatedTasksTaskIdRouteWithChildren,
   AuthenticatedTasksNewRoute: AuthenticatedTasksNewRoute,
   AuthenticatedUsersNewRoute: AuthenticatedUsersNewRoute,
+  AuthenticatedActivityIndexRoute: AuthenticatedActivityIndexRoute,
   AuthenticatedAppsIndexRoute: AuthenticatedAppsIndexRoute,
   AuthenticatedChatsIndexRoute: AuthenticatedChatsIndexRoute,
   AuthenticatedDesignationsIndexRoute: AuthenticatedDesignationsIndexRoute,
   AuthenticatedHelpCenterIndexRoute: AuthenticatedHelpCenterIndexRoute,
+  AuthenticatedProjectHealthReportIndexRoute:
+    AuthenticatedProjectHealthReportIndexRoute,
   AuthenticatedProjectsIndexRoute: AuthenticatedProjectsIndexRoute,
   AuthenticatedRolesIndexRoute: AuthenticatedRolesIndexRoute,
   AuthenticatedTasksIndexRoute: AuthenticatedTasksIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
+  AuthenticatedWorkloadPlannerIndexRoute:
+    AuthenticatedWorkloadPlannerIndexRoute,
   AuthenticatedDesignationsDesignationIdEditRoute:
     AuthenticatedDesignationsDesignationIdEditRoute,
   AuthenticatedRolesRoleIdEditRoute: AuthenticatedRolesRoleIdEditRoute,
   AuthenticatedUsersUserIdEditRoute: AuthenticatedUsersUserIdEditRoute,
+  AuthenticatedWorkloadPlannerTaskIdReassignRoute:
+    AuthenticatedWorkloadPlannerTaskIdReassignRoute,
   AuthenticatedRolesPermissionsPermissionIdEditRoute:
     AuthenticatedRolesPermissionsPermissionIdEditRoute,
 }
@@ -1060,6 +1194,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClerkRouteRoute: ClerkRouteRouteWithChildren,
   authForgotPasswordRoute: authForgotPasswordRoute,
   authOtpRoute: authOtpRoute,
+  authResetPasswordRoute: authResetPasswordRoute,
   authSignInRoute: authSignInRoute,
   authSignIn2Route: authSignIn2Route,
   authSignUpRoute: authSignUpRoute,

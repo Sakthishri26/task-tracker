@@ -2,9 +2,9 @@
   --radius: 0.875rem;
   --background: oklch(0.965 0.006 160);
   --foreground: oklch(0.2 0.03 160);
-  --card: oklch(0.995 0.003 160);
+  --card: oklch(1 0 0);
   --card-foreground: oklch(0.2 0.03 160);
-  --popover: oklch(0.995 0.003 160);
+  --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.2 0.03 160);
   --primary: oklch(0.43 0.12 160);
   --primary-foreground: oklch(0.99 0.004 160);

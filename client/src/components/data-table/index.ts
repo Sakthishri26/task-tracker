@@ -1,4 +1,6 @@
 export { DataTablePagination } from './pagination'
+export { FixedTablePagination } from './pagination'
+export { getPageItems, TABLE_PAGE_SIZE } from './pagination-utils'
 export { DataTableColumnHeader } from './column-header'
 export { DataTableToolbar } from './toolbar'
 export { DataTableBulkActions } from './bulk-actions'

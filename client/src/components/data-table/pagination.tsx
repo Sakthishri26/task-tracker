@@ -14,10 +14,60 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { TABLE_PAGE_SIZE } from './pagination-utils'
 
 type DataTablePaginationProps<TData> = {
   table: Table<TData>
   className?: string
+}
+
+type FixedTablePaginationProps = {
+  page: number
+  totalItems: number
+  onPageChange: (page: number) => void
+  disabled?: boolean
+}
+
+export function FixedTablePagination({
+  page,
+  totalItems,
+  onPageChange,
+  disabled = false,
+}: FixedTablePaginationProps) {
+  const totalPages = Math.ceil(totalItems / TABLE_PAGE_SIZE)
+  const displayedPage = Math.min(page, Math.max(totalPages, 1))
+  const firstItem =
+    totalItems === 0 ? 0 : (displayedPage - 1) * TABLE_PAGE_SIZE + 1
+  const lastItem = Math.min(displayedPage * TABLE_PAGE_SIZE, totalItems)
+
+  return (
+    <div className='mt-4 flex flex-wrap items-center justify-between gap-3'>
+      <p className='text-sm text-muted-foreground'>
+        Showing {firstItem}–{lastItem} of {totalItems}
+      </p>
+      <div className='flex items-center gap-2'>
+        <Button
+          variant='outline'
+          size='sm'
+          disabled={displayedPage <= 1 || disabled}
+          onClick={() => onPageChange(displayedPage - 1)}
+        >
+          Previous
+        </Button>
+        <span className='min-w-20 text-center text-sm text-muted-foreground'>
+          Page {displayedPage} of {Math.max(totalPages, 1)}
+        </span>
+        <Button
+          variant='outline'
+          size='sm'
+          disabled={displayedPage >= totalPages || disabled}
+          onClick={() => onPageChange(displayedPage + 1)}
+        >
+          Next
+        </Button>
+      </div>
+    </div>
+  )
 }
 
 export function DataTablePagination<TData>({

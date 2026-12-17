@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Plus, Pencil, Power } from 'lucide-react'
@@ -17,6 +18,11 @@ import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { ThemeSwitch } from '@/components/theme-switch'
+import {
+  FixedTablePagination,
+  getPageItems,
+  TABLE_PAGE_SIZE,
+} from '@/components/data-table'
 
 interface Designation {
   _id: string
@@ -28,11 +34,15 @@ interface Designation {
 export function Designations() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [page, setPage] = useState(1)
 
   const { data: designations = [], isLoading } = useQuery<Designation[]>({
     queryKey: ['designations'],
     queryFn: async () => (await api.get('/designations')).data,
   })
+  const totalPages = Math.ceil(designations.length / TABLE_PAGE_SIZE)
+  const currentPage = Math.min(page, Math.max(totalPages, 1))
+  const paginatedDesignations = getPageItems(designations, currentPage)
 
   const toggleStatusMutation = useMutation({
     mutationFn: async (item: Designation) =>
@@ -49,7 +59,7 @@ export function Designations() {
   return (
     <>
       <Header fixed>
-        <div className='ms-auto flex items-center space-x-4'>
+        <div className='ms-auto flex items-center gap-3'>
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
@@ -68,7 +78,7 @@ export function Designations() {
           </Button>
         </div>
 
-        <div className='rounded-md border'>
+        <div className='overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm'>
           <Table>
             <TableHeader>
               <TableRow>
@@ -93,10 +103,10 @@ export function Designations() {
                   </TableCell>
                 </TableRow>
               ) : (
-                designations.map((item, index) => (
+                paginatedDesignations.map((item, index) => (
                   <TableRow key={item._id}>
                     <TableCell className='text-muted-foreground'>
-                      {index + 1}
+                      {(currentPage - 1) * TABLE_PAGE_SIZE + index + 1}
                     </TableCell>
                     <TableCell className='font-medium'>{item.name}</TableCell>
                     <TableCell className='text-muted-foreground'>
@@ -110,7 +120,9 @@ export function Designations() {
                     <TableCell className='space-x-2 text-right'>
                       <Button
                         variant='outline'
-                        size='sm'
+                        size='icon'
+                        title='Edit designation'
+                        aria-label='Edit designation'
                         onClick={() =>
                           navigate({
                             to: '/designations/$designationId/edit',
@@ -118,15 +130,24 @@ export function Designations() {
                           })
                         }
                       >
-                        <Pencil className='mr-1 h-3.5 w-3.5' /> Edit
+                        <Pencil className='h-3.5 w-3.5' />
                       </Button>
                       <Button
                         variant={item.isActive ? 'destructive' : 'secondary'}
-                        size='sm'
+                        size='icon'
+                        title={
+                          item.isActive
+                            ? 'Deactivate designation'
+                            : 'Activate designation'
+                        }
+                        aria-label={
+                          item.isActive
+                            ? 'Deactivate designation'
+                            : 'Activate designation'
+                        }
                         onClick={() => toggleStatusMutation.mutate(item)}
                       >
-                        <Power className='mr-1 h-3.5 w-3.5' />
-                        {item.isActive ? 'Deactivate' : 'Activate'}
+                        <Power className='h-3.5 w-3.5' />
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -135,6 +156,12 @@ export function Designations() {
             </TableBody>
           </Table>
         </div>
+        <FixedTablePagination
+          page={currentPage}
+          totalItems={designations.length}
+          onPageChange={setPage}
+          disabled={isLoading}
+        />
       </Main>
     </>
   )

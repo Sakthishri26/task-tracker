@@ -30,7 +30,7 @@ export function AppearanceForm() {
   const { font, setFont } = useFont()
   const { theme, resolvedTheme, setTheme } = useTheme()
 
-  // This can come from your database or API.
+  
   const defaultValues: Partial<AppearanceFormValues> = {
     theme: theme === 'system' ? resolvedTheme : theme,
     font,

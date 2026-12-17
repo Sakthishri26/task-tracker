@@ -104,7 +104,7 @@ export function Roles() {
   return (
     <>
       <Header fixed>
-        <div className='ms-auto flex items-center space-x-4'>
+         <div className='ms-auto flex items-center gap-3'>
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
@@ -162,7 +162,7 @@ export function Roles() {
           </div>
         </div>
 
-        <div className='rounded-md border'>
+        <div className='overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm'>
           <Table>
             <TableHeader>
               <TableRow>
@@ -209,6 +209,15 @@ export function Roles() {
                     className='h-24 text-center'
                   >
                     Loading...
+                  </TableCell>
+                </TableRow>
+              ) : allPermissions.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={3 + roles.length}
+                    className='h-24 text-center'
+                  >
+                    No permissions found.
                   </TableCell>
                 </TableRow>
               ) : (

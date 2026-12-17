@@ -38,6 +38,13 @@ export function isTaskAssignedTo(
   )
 }
 
+export function isProjectLedBy(
+  projectLead: TaskAssigneeReference | null | undefined,
+  userId: string | undefined
+): boolean {
+  return !!userId && !!projectLead && getTaskAssigneeId(projectLead) === userId
+}
+
 export function formatTaskAssignees(
   assignees: TaskAssigneeInput,
   projectLead: TaskAssigneeReference | null | undefined

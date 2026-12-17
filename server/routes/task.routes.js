@@ -1,516 +1,481 @@
-const express = require("express");
-const Task = require("../models/Task");
-const TaskComment = require("../models/TaskComment");
-const Project = require("../models/Project");
-const ActivityLog = require("../models/ActivityLog");
-const User = require("../models/User");
-const { protect } = require("../middleware/auth.middleware");
-const sendEmail = require("../utils/sendEmail");
+const XLSX = require('xlsx');
+const express = require('express');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const Task = require('../models/Task');
+const TaskComment = require('../models/TaskComment');
+const Project = require('../models/Project');
+const User = require('../models/User');
+const ActivityLog = require('../models/ActivityLog');
+const { protect } = require('../middleware/auth.middleware');
+const {
+  sendTaskAssignedEmail,
+  sendTaskUpdatedEmail,
+} = require('../services/email.service');
 
 const router = express.Router();
 
-const normalizeAssigneeIds = (assigneeIds, assigneeId) => {
-  const ids = Array.isArray(assigneeIds)
-    ? assigneeIds
-    : assigneeId
-      ? [assigneeId]
-      : [];
-  return [...new Set(ids.filter(Boolean).map(String))];
-};
+// Multer setup for Task Attachments (PDF & Images, max 5 MB)
+const uploadDir = path.join(__dirname, '../uploads');
+if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
-const isProjectAssignee = (project, userId) =>
-  project.lead.toString() === userId ||
-  project.members.some((memberId) => memberId.toString() === userId);
+const ALLOWED_MIME = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+];
 
-router.get("/", protect, async (req, res) => {
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, uploadDir),
+  filename: (_req, file, cb) =>
+    cb(null, `${Date.now()}-${file.originalname.replace(/\s+/g, '_')}`),
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (ALLOWED_MIME.includes(file.mimetype)) return cb(null, true);
+    cb(new Error('Only PDF and image files (JPG, PNG, WEBP, GIF) are allowed'));
+  },
+});
+const excelUpload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+
+// 1. GET /api/tasks (Role-scoped list)
+router.get('/', protect, async (req, res) => {
   try {
-    const filter = {};
+    const uid = req.user._id;
+    const isAdmin = req.user.role === 'ADMIN';
+
+    const ledProjects = await Project.find({ lead: uid }).select('_id');
+    const ledProjectIds = ledProjects.map((p) => p._id.toString());
+
+    let filter = {};
+
     if (req.query.projectId) {
-      filter.project = req.query.projectId;
-    } else if (req.user.role !== "ADMIN") {
-      const userProjects = await Project.find({
-        $or: [{ lead: req.user._id }, { members: req.user._id }],
-      }).select("_id lead");
-      const leadIds = userProjects
-        .filter((p) => p.lead.toString() === req.user._id.toString())
-        .map((p) => p._id);
-      const memberIds = userProjects
-        .filter((p) => p.lead.toString() !== req.user._id.toString())
-        .map((p) => p._id);
-      filter.$or = [
-        { project: { $in: leadIds } },
-        { project: { $in: memberIds }, assignee: req.user._id },
-      ];
+      const pid = req.query.projectId.toString();
+      if (isAdmin || ledProjectIds.includes(pid)) {
+        filter.project = pid;
+      } else {
+        filter = { project: pid, assignee: uid };
+      }
+    } else if (!isAdmin) {
+      if (ledProjectIds.length > 0) {
+        filter = {
+          $or: [{ project: { $in: ledProjectIds } }, { assignee: uid }],
+        };
+      } else {
+        filter = { assignee: uid };
+      }
     }
+
     const tasks = await Task.find(filter)
-      .populate("project", "name code lead")
-      .populate("assignee", "name email")
+      .populate('project', 'name code lead')
+      .populate('assignee', 'name email')
+      .populate('createdBy', 'name')
       .sort({ createdAt: -1 });
+
     res.json(tasks);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-router.get("/:id", protect, async (req, res) => {
+// 1. Export filtered tasks to Excel (.xlsx)
+router.get('/export-excel', protect, async (req, res) => {
+  try {
+    const uid = req.user._id;
+    const isAdmin = req.user.role === 'ADMIN';
+    const ledProjects = await Project.find({ lead: uid }).select('_id');
+    const ledIds = ledProjects.map((p) => p._id.toString());
+
+    let filter = {};
+    if (!isAdmin) {
+      filter = ledIds.length > 0
+        ? { $or: [{ project: { $in: ledIds } }, { assignee: uid }] }
+        : { assignee: uid };
+    }
+    if (req.query.status && req.query.status !== 'ALL') {
+      filter.status = req.query.status === 'PENDING'
+        ? { $in: ['PENDING', 'TODO'] }
+        : req.query.status === 'COMPLETED'
+          ? { $in: ['COMPLETED', 'DONE'] }
+          : req.query.status;
+    }
+    if (req.query.priority && req.query.priority !== 'ALL') filter.priority = req.query.priority;
+    if (req.query.assignee && req.query.assignee !== 'ALL') filter.assignee = req.query.assignee;
+
+        const tasks = await Task.find(filter)
+      .populate('project', 'code name')
+      .populate('assignee', 'name email')
+      .populate('createdBy', 'name')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const users = await User.find().select('name email').lean();
+    const userById = new Map(users.map((u) => [u._id.toString(), u]));
+
+    const resolveAssignees = (raw) => {
+      const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      return list
+        .map((item) => {
+          if (item && typeof item === 'object' && (item.name || item.email)) {
+            return item;
+          }
+          const id = item?._id ? item._id.toString() : String(item);
+          return userById.get(id);
+        })
+        .filter(Boolean);
+    };
+
+    const rows = tasks.map((t, i) => {
+      const assignees = resolveAssignees(t.assignee);
+      return {
+        'S.No': i + 1,
+        projectCode: t.project?.code || '',
+        projectName: t.project?.name || '',
+        title: t.title,
+        description: t.description || '',
+        assigneeName: assignees.map((u) => u.name).filter(Boolean).join(', '),
+        assigneeEmail: assignees.map((u) => u.email).filter(Boolean).join(', '),
+        assignerName: t.createdBy?.name || '',
+        priority: t.priority,
+        status: t.status,
+        createDate: t.createdAt
+          ? new Date(t.createdAt).toISOString().slice(0, 10)
+          : '',
+        dueDate: new Date(t.dueDate).toISOString().slice(0, 10),
+      };
+    });
+
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Tasks');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="tasks-export.xlsx"');
+    res.send(buf);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// 2. Download sample Excel template
+router.get('/sample-template', protect, async (_req, res) => {
+  try {
+    const project = await Project.findOne()
+      .populate('members', 'name email')
+      .populate('lead', 'name email')
+      .lean();
+
+    const memberList = [
+      ...(project?.members || []),
+      ...(project?.lead ? [project.lead] : []),
+    ];
+    const firstMember = memberList[0] || {
+      name: 'Priya Sharma',
+      email: 'priya@tasktracker.com',
+    };
+    const code = project?.code || 'CPR-01';
+
+    const sampleRows = [
+      {
+        projectCode: code,
+        title: 'Design Login UI',
+        description: 'Responsive form',
+        assigneeName: firstMember.name,
+        assigneeEmail: firstMember.email,
+        assignerName: 'Admin',
+        priority: 'HIGH',
+        dueDate: '2026-12-25',
+      },
+    ];
+
+    const ws = XLSX.utils.json_to_sheet(sampleRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="task-import-template.xlsx"'
+    );
+    res.send(buf);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+
+// 3. Import Excel via Multer & validate each row
+router.post('/import-excel', protect, excelUpload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'No Excel file uploaded' });
+
+    const wb = XLSX.readFile(req.file.path);
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: false });
+    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+
+    if (!rows.length) return res.status(400).json({ message: 'Excel sheet is empty' });
+
+    const isAdmin = req.user.role === 'ADMIN';
+    const projects = await Project.find(isAdmin ? {} : { lead: req.user._id }).lean();
+    const projectMap = new Map(projects.map((p) => [p.code.toUpperCase(), p]));
+
+    const users = await User.find({ isActive: true }).lean();
+    const userMap = new Map(users.map((u) => [u.email.toLowerCase(), u]));
+
+    const existing = await Task.find({ project: { $in: projects.map((p) => p._id) } }).lean();
+    const existingKeys = new Set(existing.map((t) => `${t.project}::${t.title.trim().toLowerCase()}`));
+
+    const validTasks = [];
+    const failedRows = [];
+    const seenKeys = new Set();
+
+    rows.forEach((raw, idx) => {
+      const rowNum = idx + 2;
+      const reasons = [];
+      const projectCode = String(raw.projectCode || '').trim().toUpperCase();
+      const title = String(raw.title || '').trim();
+      const description = String(raw.description || '').trim();
+      const assigneeEmail = String(raw.assigneeEmail || '').trim().toLowerCase();
+      const priority = String(raw.priority || 'MEDIUM').trim().toUpperCase();
+      const dueDateStr = String(raw.dueDate || '').trim();
+      const createDateStr = String(raw.createDate || '').trim();
+
+      if (!title) reasons.push('Missing title');
+
+      const project = projectMap.get(projectCode);
+      if (!project) reasons.push(`Unknown project "${projectCode}"`);
+
+      const assignee = userMap.get(assigneeEmail);
+      if (!assignee) {
+        reasons.push(`Unknown user "${assigneeEmail || 'empty'}"`);
+      } else if (project) {
+        const teamIds = [project.lead.toString(), ...(project.members || []).map((m) => m.toString())];
+        if (!teamIds.includes(assignee._id.toString())) {
+          reasons.push(`User "${assigneeEmail}" is not in ${projectCode}`);
+        }
+      }
+
+      const parsedDate = new Date(dueDateStr);
+      if (!dueDateStr || Number.isNaN(parsedDate.getTime())) {
+        reasons.push(`Wrong date "${dueDateStr}" (use YYYY-MM-DD)`);
+      }
+      const parsedCreateDate = createDateStr ? new Date(createDateStr) : null;
+      if (createDateStr && Number.isNaN(parsedCreateDate.getTime())) {
+        reasons.push(`Wrong create date "${createDateStr}" (use YYYY-MM-DD)`);
+      }
+
+      if (project && title) {
+        const key = `${project._id}::${title.toLowerCase()}`;
+        if (existingKeys.has(key) || seenKeys.has(key)) {
+          reasons.push(`Duplicate task "${title}"`);
+        } else {
+          seenKeys.add(key);
+        }
+      }
+
+      if (reasons.length > 0) {
+        failedRows.push({ row: rowNum, title: title || '(Empty)', reasons });
+      } else {
+        validTasks.push({
+          title,
+          description,
+          project: project._id,
+          assignee: assignee._id,
+          createdBy: req.user._id,
+          priority: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(priority) ? priority : 'MEDIUM',
+          status: 'PENDING',
+          dueDate: parsedDate,
+          ...(parsedCreateDate ? { createdAt: parsedCreateDate } : {}),
+        });
+      }
+    });
+
+    if (validTasks.length > 0) await Task.insertMany(validTasks);
+    res.json({ importedCount: validTasks.length, failedCount: failedRows.length, failedRows });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+
+// 2. GET /api/tasks/:id (Includes project.files & task.files)
+router.get('/:id', protect, async (req, res) => {
   try {
     const task = await Task.findById(req.params.id)
-      .populate("project", "name code lead members")
-      .populate("assignee", "name email")
-      .populate("createdBy", "name");
-    if (!task) return res.status(404).json({ message: "Task not found" });
+     .populate({
+        path: 'project',
+        select: 'name code lead members files',
+        populate: [
+          { path: 'lead', select: 'name email isActive' },
+          { path: 'members', select: 'name email isActive' },
+        ],
+      })
+      .populate('assignee', 'name email')
+      .populate('createdBy', 'name');
+
+
+    if (!task) return res.status(404).json({ message: 'Task not found' });
 
     const comments = await TaskComment.find({ task: task._id })
-      .populate("user", "name email")
+      .populate('user', 'name email')
       .sort({ createdAt: 1 });
+
     const history = await ActivityLog.find({ task: task._id })
-      .populate("actor", "name")
+      .populate('actor', 'name')
       .sort({ createdAt: -1 });
+
     res.json({ task, comments, history });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-router.post("/", protect, async (req, res) => {
+// 3. POST /api/tasks (Create Task - Admin or Project Lead only)
+router.post('/', protect, async (req, res) => {
   try {
     const {
       title,
       description,
       projectId,
-      assigneeIds,
+      project: projectField,
       assigneeId,
+      assigneeIds,
+      assignee,
+      assignees,
       priority,
       dueDate,
     } = req.body;
-    const project = await Project.findById(projectId);
-    if (!project) return res.status(404).json({ message: "Project not found" });
-    const selectedAssigneeIds = normalizeAssigneeIds(assigneeIds, assigneeId);
-    if (selectedAssigneeIds.length === 0) {
-      return res.status(400).json({ message: "Select at least one assignee" });
-    }
-    if (selectedAssigneeIds.some((id) => !isProjectAssignee(project, id))) {
-      return res
-        .status(400)
-        .json({ message: "Assignees must belong to the project" });
+
+    const targetProjectId = projectId || projectField;
+    const rawAssignees = assigneeIds || assignees || assigneeId || assignee;
+    const assigneeList = (Array.isArray(rawAssignees) ? rawAssignees : [rawAssignees])
+      .map((item) => (typeof item === 'object' && item !== null ? item._id || item.id : item))
+      .filter(Boolean);
+
+    if (!title?.trim() || !targetProjectId || assigneeList.length === 0 || !dueDate) {
+      return res.status(400).json({ message: 'Missing required fields' });
     }
 
-    const isAdmin = req.user.role === "ADMIN";
+    const project = await Project.findById(targetProjectId);
+    if (!project) return res.status(404).json({ message: 'Project not found' });
+
+    const isAdmin = req.user.role === 'ADMIN';
     const isLead = project.lead.toString() === req.user._id.toString();
-    if (!isAdmin && !isLead)
-      return res
-        .status(403)
-        .json({ message: "Only Admin or Lead can create tasks" });
-
-    const task = await Task.create({
-      title: title.trim(),
-      description: description?.trim() || "",
-      project: projectId,
-      assignee: selectedAssigneeIds,
-      createdBy: req.user._id,
-      priority: priority || "MEDIUM",
-      status: "PENDING",
-      dueDate,
-    });
-    await ActivityLog.create({
-      project: project._id,
-      task: task._id,
-      actor: req.user._id,
-      action: "TASK_CREATED",
-      details: `Created task "${task.title}"`,
-    });
-
-    const assignedUsers = await User.find({
-      _id: { $in: selectedAssigneeIds },
-    });
-    for (const assignee of assignedUsers) {
-      if (
-        assignee._id.toString() !== req.user._id.toString() &&
-        assignee.email
-      ) {
-        try {
-          await sendEmail({
-            to: assignee.email,
-            subject: `New Task Assigned : ${task.title}`,
-            html: `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>New Task Assigned</title>
-</head>
-
-<body style="
-  margin: 0;
-  padding: 0;
-  background-color: #f4f6fa;
-  font-family: Arial, Helvetica, sans-serif;
-  color: #333333;
-">
-
-  <table width="100%" cellpadding="0" cellspacing="0"
-    style="background-color: #f4f6fa; padding: 40px 15px;">
-
-    <tr>
-      <td align="center">
-
-        <!-- Main Container -->
-        <table width="600" cellpadding="0" cellspacing="0"
-          style="
-            max-width: 600px;
-            width: 100%;
-            background-color: #ffffff;
-            border-radius: 10px;
-            overflow: hidden;
-          ">
-
-          <!-- Header -->
-          <tr>
-            <td style="
-              background-color: #263c75;
-              padding: 30px 35px;
-              text-align: center;
-            ">
-              <h1 style="
-                margin: 0;
-                color: #ffffff;
-                font-size: 25px;
-                font-weight: 700;
-                letter-spacing: 1px;
-              ">
-                TASK TRACKER
-              </h1>
-
-              <p style="
-                margin: 8px 0 0;
-                color: #dbe5ff;
-                font-size: 13px;
-              ">
-                Stay organized. Stay productive.
-              </p>
-            </td>
-          </tr>
-
-          <!-- Email Content -->
-          <tr>
-            <td style="padding: 35px;">
-
-              <h2 style="
-                margin: 0 0 15px;
-                color: #263c75;
-                font-size: 22px;
-              ">
-                Hi ${assignee.name},
-              </h2>
-
-              <p style="
-                font-size: 15px;
-                line-height: 1.7;
-                color: #555555;
-                margin: 0 0 25px;
-              ">
-                <strong style="color: #263c75;">
-                  ${req.user.name}
-                </strong>
-                has assigned you a new task.
-                Here are the task details:
-              </p>
-
-              <!-- Task Details Card -->
-              <table width="100%" cellpadding="0" cellspacing="0"
-                style="
-                  background-color: #f8f9fc;
-                  border: 1px solid #e5e9f2;
-                  border-radius: 8px;
-                ">
-
-                <tr>
-                  <td style="padding: 22px;">
-
-                    <p style="
-                      margin: 0 0 8px;
-                      color: #8992a5;
-                      font-size: 12px;
-                      text-transform: uppercase;
-                      letter-spacing: 1px;
-                    ">
-                      TASK DETAILS
-                    </p>
-
-                    <h3 style="
-                      margin: 0 0 22px;
-                      color: #263c75;
-                      font-size: 20px;
-                    ">
-                      ${task.title}
-                    </h3>
-
-                    <table width="100%" cellpadding="0" cellspacing="0">
-
-                      <!-- Assigned By -->
-                      <tr>
-                        <td style="
-                          padding: 12px 0;
-                          border-top: 1px solid #e5e9f2;
-                          color: #666666;
-                          font-size: 14px;
-                        ">
-                          <strong>Assigned By</strong>
-                        </td>
-
-                        <td align="right" style="
-                          padding: 12px 0;
-                          border-top: 1px solid #e5e9f2;
-                          color: #263c75;
-                          font-size: 14px;
-                          font-weight: bold;
-                        ">
-                          ${req.user.name}
-                        </td>
-                      </tr>
-
-                      <!-- Priority -->
-                      <tr>
-                        <td style="
-                          padding: 12px 0;
-                          border-top: 1px solid #e5e9f2;
-                          color: #666666;
-                          font-size: 14px;
-                        ">
-                          <strong>Priority</strong>
-                        </td>
-
-                        <td align="right" style="
-                          padding: 12px 0;
-                          border-top: 1px solid #e5e9f2;
-                        ">
-                          <span style="
-                            display: inline-block;
-                            background-color: #e8edff;
-                            color: #354f9c;
-                            padding: 6px 12px;
-                            border-radius: 20px;
-                            font-size: 12px;
-                            font-weight: bold;
-                          ">
-                            ${task.priority || "MEDIUM"}
-                          </span>
-                        </td>
-                      </tr>
-
-                      <!-- Due Date -->
-                      <tr>
-                        <td style="
-                          padding: 12px 0;
-                          border-top: 1px solid #e5e9f2;
-                          color: #666666;
-                          font-size: 14px;
-                        ">
-                          <strong>Due Date</strong>
-                        </td>
-
-                        <td align="right" style="
-                          padding: 12px 0;
-                          border-top: 1px solid #e5e9f2;
-                          color: #263c75;
-                          font-size: 14px;
-                          font-weight: bold;
-                        ">
-                          ${new Date(task.dueDate).toLocaleDateString()}
-                        </td>
-                      </tr>
-
-                    </table>
-
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Dashboard Message -->
-              <p style="
-                margin: 28px 0 20px;
-                color: #555555;
-                font-size: 14px;
-                line-height: 1.6;
-                text-align: center;
-              ">
-                Please review your assigned task and
-                make sure to complete it before the deadline.
-              </p>
-
-              <!-- Dashboard Button -->
-              <table width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td align="center">
-                    <a href="${process.env.CLIENT_URL}"
-                      style="
-                        display: inline-block;
-                        background-color: #263c75;
-                        color: #ffffff;
-                        text-decoration: none;
-                        padding: 14px 32px;
-                        border-radius: 6px;
-                        font-size: 14px;
-                        font-weight: bold;
-                      ">
-                      View My Dashboard
-                    </a>
-                  </td>
-                </tr>
-              </table>
-
-              <p style="
-                margin: 28px 0 0;
-                color: #777777;
-                font-size: 13px;
-                line-height: 1.6;
-              ">
-                Stay focused and keep up the great work!
-              </p>
-
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="
-              background-color: #f0f2f7;
-              padding: 25px 30px;
-              text-align: center;
-              border-top: 1px solid #e5e9f2;
-            ">
-
-              <p style="
-                margin: 0 0 8px;
-                color: #263c75;
-                font-size: 14px;
-                font-weight: bold;
-              ">
-                Task Tracker
-              </p>
-
-              <p style="
-                margin: 0 0 10px;
-                color: #888888;
-                font-size: 12px;
-                line-height: 1.6;
-              ">
-                This is an automated notification.
-                Please do not reply to this email.
-              </p>
-
-              <p style="
-                margin: 0;
-                color: #a0a6b2;
-                font-size: 11px;
-              ">
-                &copy; ${new Date().getFullYear()} Task Tracker.
-                All rights reserved.
-              </p>
-
-            </td>
-          </tr>
-
-        </table>
-        <!-- End Main Container -->
-
-      </td>
-    </tr>
-  </table>
-
-</body>
-</html>
-`,
-          });
-        } catch (emailErr) {
-          console.error("Task assigned email failed:", emailErr.message);
-        }
-      }
+    if (!isAdmin && !isLead) {
+      return res.status(403).json({ message: 'Only Admin or Lead can create tasks' });
     }
 
-    res.status(201).json(task);
+    const createdTasks = [];
+    for (const memberId of [...new Set(assigneeList.map(String))]) {
+      const task = await Task.create({
+        title: title.trim(),
+        description: description?.trim() || '',
+        project: project._id,
+        assignee: memberId,
+        createdBy: req.user._id,
+        priority: priority || 'MEDIUM',
+        status: 'PENDING',
+        dueDate,
+      });
+
+      await ActivityLog.create({
+        project: project._id,
+        task: task._id,
+        actor: req.user._id,
+        action: 'TASK_CREATED',
+        details: `Created task "${task.title}"`,
+      });
+
+      const user = await User.findById(memberId);
+      if (user) {
+        sendTaskAssignedEmail(user.email, user.name, task).catch(() => {});
+      }
+
+      createdTasks.push(task);
+    }
+
+    res.status(201).json(createdTasks.length === 1 ? createdTasks[0] : createdTasks);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-router.patch("/:id", protect, async (req, res) => {
+// Update task details (Admin or owning Project Lead only)
+router.patch('/:id', protect, async (req, res) => {
   try {
-    const task = await Task.findById(req.params.id).populate("project");
-    if (!task) return res.status(404).json({ message: "Task not found" });
+    const task = await Task.findById(req.params.id).populate('project');
+    if (!task) return res.status(404).json({ message: 'Task not found' });
 
-    const isAdmin = req.user.role === "ADMIN";
+    const isAdmin = req.user.role === 'ADMIN';
     const isLead = task.project.lead.toString() === req.user._id.toString();
     if (!isAdmin && !isLead) {
-      return res
-        .status(403)
-        .json({ message: "Only Admin or Project Lead can edit task details" });
+      return res.status(403).json({ message: 'Only Admin or Lead can update tasks' });
     }
 
-    const previousAssigneeIds = task.assignee.map((assigneeId) =>
-      assigneeId.toString(),
-    );
-    const { title, description, assigneeIds, assigneeId, priority, dueDate } =
-      req.body;
-    const selectedAssigneeIds =
-      assigneeIds !== undefined || assigneeId !== undefined
-        ? normalizeAssigneeIds(assigneeIds, assigneeId)
-        : undefined;
-    if (selectedAssigneeIds && selectedAssigneeIds.length === 0) {
-      return res.status(400).json({ message: "Select at least one assignee" });
+    const { title, description, projectId, assigneeIds, priority, dueDate } = req.body;
+    const targetProject = projectId
+      ? await Project.findById(projectId)
+      : task.project;
+    if (!targetProject) {
+      return res.status(404).json({ message: 'Project not found' });
     }
-    if (
-      selectedAssigneeIds?.some((id) => !isProjectAssignee(task.project, id))
-    ) {
-      return res
-        .status(400)
-        .json({ message: "Assignees must belong to the project" });
-    }
-    if (title !== undefined) task.title = title.trim();
-    if (description !== undefined) task.description = description.trim();
-    if (selectedAssigneeIds) task.assignee = selectedAssigneeIds;
-    if (priority !== undefined) task.priority = priority;
-    if (dueDate !== undefined) task.dueDate = dueDate;
 
+    const targetIsLead = targetProject.lead.toString() === req.user._id.toString();
+    if (!isAdmin && !targetIsLead) {
+      return res.status(403).json({ message: 'Only Admin or Lead can update tasks' });
+    }
+
+    const assigneeList = (Array.isArray(assigneeIds) ? assigneeIds : [assigneeIds])
+      .filter(Boolean)
+      .map((item) => (typeof item === 'object' ? item._id || item.id : item));
+    if (!title?.trim() || assigneeList.length === 0 || !dueDate) {
+      return res.status(400).json({ message: 'Missing required fields' });
+    }
+
+    const teamIds = new Set([
+      targetProject.lead.toString(),
+      ...(targetProject.members || []).map((member) => member.toString()),
+    ]);
+    if (assigneeList.some((id) => !teamIds.has(id.toString()))) {
+      return res.status(400).json({ message: 'Assignee must belong to the selected project' });
+    }
+
+    const parsedDueDate = new Date(dueDate);
+    if (Number.isNaN(parsedDueDate.getTime())) {
+      return res.status(400).json({ message: 'Invalid due date' });
+    }
+
+    task.title = title.trim();
+    task.description = description?.trim() || '';
+    task.project = targetProject._id;
+    task.assignee = [...new Set(assigneeList.map(String))];
+    task.priority = priority || 'MEDIUM';
+    task.dueDate = parsedDueDate;
     await task.save();
 
     await ActivityLog.create({
-      project: task.project._id,
+      project: targetProject._id,
       task: task._id,
       actor: req.user._id,
-      action: "TASK_UPDATED",
-      details: `Updated task details for "${task.title}"`,
+      action: 'TASK_UPDATED',
+      details: `Updated task "${task.title}"`,
     });
-
-    if (selectedAssigneeIds) {
-      const newAssignees = selectedAssigneeIds.filter(
-        (id) =>
-          !previousAssigneeIds.includes(id) && id !== req.user._id.toString(),
-      );
-      const assignedUsers = await User.find({ _id: { $in: newAssignees } });
-      for (const newAssignee of assignedUsers) {
-        if (newAssignee.email) {
-          try {
-            await sendEmail({
-              to: newAssignee.email,
-              subject: `Task Assigned to You: ${task.title}`,
-              html: `
-              <h3>Hi ${newAssignee.name},</h3>
-              <p><strong>${req.user.name}</strong> assigned you a task:</p>
-              <ul>
-                <li><strong>Task:</strong> ${task.title}</li>
-                <li><strong>Priority:</strong> ${task.priority}</li>
-                <li><strong>Due Date:</strong> ${new Date(task.dueDate).toLocaleDateString()}</li>
-              </ul>
-            `,
-            });
-          } catch (emailErr) {
-            console.error("Task reassignment email failed:", emailErr.message);
-          }
-        }
-      }
-    }
 
     res.json(task);
   } catch (err) {
@@ -518,28 +483,28 @@ router.patch("/:id", protect, async (req, res) => {
   }
 });
 
-router.patch("/:id/status", protect, async (req, res) => {
+
+// 4. PATCH /api/tasks/:id/status (Status workflow)
+router.patch('/:id/status', protect, async (req, res) => {
   try {
     const { status } = req.body;
-    const task = await Task.findById(req.params.id).populate("project");
-    if (!task) return res.status(404).json({ message: "Task not found" });
+    const task = await Task.findById(req.params.id).populate('project');
+    if (!task) return res.status(404).json({ message: 'Task not found' });
 
     const uid = req.user._id.toString();
-    const isAdmin = req.user.role === "ADMIN";
+    const isAdmin = req.user.role === 'ADMIN';
     const isLead = task.project.lead.toString() === uid;
-    const isAssignee = task.assignee.some(
-      (assigneeId) => assigneeId.toString() === uid,
-    );
+    const assigneeIds = Array.isArray(task.assignee) ? task.assignee : [task.assignee];
+    const isAssignee = assigneeIds.some((assignee) => assignee.toString() === uid);
 
-    if (!isAdmin && !isLead && !isAssignee)
-      return res.status(403).json({ message: "Not authorized" });
-    if (!["PENDING", "IN_PROGRESS", "COMPLETED"].includes(status)) {
-      return res.status(400).json({ message: "Invalid task status" });
+    if (!isAdmin && !isLead && !isAssignee) {
+      return res.status(403).json({ message: 'Not authorized' });
     }
-    if (status === "COMPLETED" && !isAdmin && !isLead) {
-      return res
-        .status(403)
-        .json({ message: "Only Lead or Admin can mark Completed" });
+
+    if ((status === 'COMPLETED' || status === 'DONE') && !isAdmin && !isLead) {
+      return res.status(403).json({
+        message: 'Only the Project Lead or Admin can mark a task Completed',
+      });
     }
 
     const oldStatus = task.status;
@@ -550,32 +515,16 @@ router.patch("/:id/status", protect, async (req, res) => {
       project: task.project._id,
       task: task._id,
       actor: req.user._id,
-      action: "STATUS_CHANGED",
+      action: 'STATUS_CHANGED',
       details: `Moved "${task.title}" from ${oldStatus} to ${status}`,
     });
 
-    // Email the person who assigned the task (createdBy), unless they changed the status themselves
-    if (task.createdBy && task.createdBy.toString() !== uid) {
-      try {
-        const assigner = await User.findById(task.createdBy);
-        if (assigner?.email) {
-          await sendEmail({
-            to: assigner.email,
-            subject: `Task Status Updated: ${task.title}`,
-            html: `
-              <h3>Hi ${assigner.name},</h3>
-              <p><strong>${req.user.name}</strong> updated the status of a task you assigned:</p>
-              <ul>
-                <li><strong>Task:</strong> ${task.title}</li>
-                <li><strong>Status:</strong> ${oldStatus} &rarr; <strong>${status}</strong></li>
-              </ul>
-            `,
-          });
-        }
-      } catch (emailErr) {
-        console.error("Status change email failed:", emailErr.message);
+    const assignees = await User.find({ _id: { $in: assigneeIds } });
+    assignees.forEach((assignee) => {
+      if (assignee._id.toString() !== uid) {
+        sendTaskUpdatedEmail(assignee.email, assignee.name, task).catch(() => {});
       }
-    }
+    });
 
     res.json(task);
   } catch (err) {
@@ -583,31 +532,186 @@ router.patch("/:id/status", protect, async (req, res) => {
   }
 });
 
-router.post("/:id/comments", protect, async (req, res) => {
+// 5. POST /api/tasks/:id/comments (Add comment)
+router.post('/:id/comments', protect, async (req, res) => {
   try {
+    if (!req.body.message?.trim()) {
+      return res.status(400).json({ message: 'Comment cannot be empty' });
+    }
     const task = await Task.findById(req.params.id);
-    if (!task) return res.status(404).json({ message: "Task not found" });
+    if (!task) return res.status(404).json({ message: 'Task not found' });
 
     const comment = await TaskComment.create({
       task: task._id,
       user: req.user._id,
       message: req.body.message.trim(),
     });
+
     await ActivityLog.create({
       project: task.project,
       task: task._id,
       actor: req.user._id,
-      action: "COMMENT_ADDED",
+      action: 'COMMENT_ADDED',
       details: `Commented on "${task.title}"`,
     });
-    const populated = await TaskComment.findById(comment._id).populate(
-      "user",
-      "name email",
-    );
+
+    const populated = await TaskComment.findById(comment._id).populate('user', 'name email');
     res.status(201).json(populated);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
+
+// 6. POST /api/tasks/:id/files (Upload PDF/image <= 5 MB)
+router.post('/:id/files', protect, upload.single('file'), async (req, res) => {
+  try {
+    const task = await Task.findById(req.params.id).populate('project');
+    if (!task) return res.status(404).json({ message: 'Task not found' });
+    if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+
+    task.files.push({
+      fileName: req.file.originalname,
+      filePath: `/uploads/${req.file.filename}`,
+      fileSize: req.file.size,
+      uploadedBy: req.user._id,
+    });
+    await task.save();
+
+    await ActivityLog.create({
+      project: task.project._id,
+      task: task._id,
+      actor: req.user._id,
+      action: 'TASK_FILE_UPLOADED',
+      details: `Attached "${req.file.originalname}" to "${task.title}"`,
+    });
+
+    res.status(201).json(task.files);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// 7. GET /api/tasks/:id/files/:fileId (Protected Preview / Download)
+router.get('/:id/files/:fileId', protect, async (req, res) => {
+  try {
+    const task = await Task.findById(req.params.id).populate('project');
+    if (!task) return res.status(404).json({ message: 'Task not found' });
+
+    const uid = req.user._id.toString();
+    const isAllowed =
+      req.user.role === 'ADMIN' ||
+      task.project.lead.toString() === uid ||
+      (task.project.members || []).some((m) => m.toString() === uid);
+
+    if (!isAllowed) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const fileDoc = task.files.id(req.params.fileId);
+    if (!fileDoc) return res.status(404).json({ message: 'File not found' });
+
+    const absPath = path.join(__dirname, '..', fileDoc.filePath);
+    if (!fs.existsSync(absPath)) {
+      return res.status(404).json({ message: 'File missing on server' });
+    }
+
+    res.setHeader(
+      'Content-Disposition',
+      `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${fileDoc.fileName}"`
+    );
+    res.sendFile(absPath);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// 8. DELETE /api/tasks/:id/files/:fileId (Delete single attachment)
+router.delete('/:id/files/:fileId', protect, async (req, res) => {
+  try {
+    const task = await Task.findById(req.params.id);
+    if (!task) return res.status(404).json({ message: 'Task not found' });
+
+    const fileDoc = task.files.id(req.params.fileId);
+    if (!fileDoc) return res.status(404).json({ message: 'File not found' });
+
+    const absPath = path.join(__dirname, '..', fileDoc.filePath);
+    if (fs.existsSync(absPath)) fs.unlinkSync(absPath);
+
+    fileDoc.deleteOne();
+    await task.save();
+    res.json({ message: 'Attachment deleted' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// 9. DELETE /api/tasks/:id (Delete task + remove all its files from disk)
+router.delete('/:id', protect, async (req, res) => {
+  try {
+    const task = await Task.findById(req.params.id).populate('project');
+if (!task) return res.status(404).json({ message: 'Task not found' });
+const isAdmin = req.user.role === 'ADMIN';
+const isLead = task.project.lead.toString() === req.user._id.toString();
+if (!isAdmin && !isLead) {
+return res.status(403).json({ message: 'Only Admin or Lead can delete tasks' });
+}
+for (const f of task.files || []) {
+const absPath = path.join(__dirname, '..', f.filePath);
+if (fs.existsSync(absPath)) fs.unlinkSync(absPath);
+}
+await task.deleteOne();
+res.json({ message: 'Task and its files deleted' });
+} catch (err) {
+res.status(500).json({ message: err.message });
+}
+});
+
+// 10. PATCH /api/tasks/:id/reassign (Reassign task to another member)
+router.patch('/:id/reassign', protect, async (req, res) => {
+  try {
+    const { assigneeId, dueDate } = req.body;
+    if (!assigneeId) {
+      return res.status(400).json({ message: 'New assignee is required' });
+    }
+    if (!dueDate) {
+      return res.status(400).json({ message: 'Due date is required' });
+    }
+
+    const parsedDueDate = new Date(dueDate);
+    if (Number.isNaN(parsedDueDate.getTime())) {
+      return res.status(400).json({ message: 'Valid due date is required' });
+    }
+
+    const task = await Task.findById(req.params.id).populate('project');
+    if (!task) return res.status(404).json({ message: 'Task not found' });
+
+    const isAdmin = req.user.role === 'ADMIN';
+    const isLead = task.project.lead.toString() === req.user._id.toString();
+    if (!isAdmin && !isLead) {
+      return res.status(403).json({ message: 'Only Admin or Project Lead can reassign tasks' });
+    }
+
+    const newAssignee = await User.findById(assigneeId);
+    if (!newAssignee) return res.status(404).json({ message: 'Selected user not found' });
+
+    task.assignee = assigneeId;
+    task.dueDate = parsedDueDate;
+    await task.save();
+
+    await ActivityLog.create({
+      project: task.project._id,
+      task: task._id,
+      actor: req.user._id,
+      action: 'TASK_REASSIGNED',
+      details: `Reassigned "${task.title}" to ${newAssignee.name}`,
+    });
+
+    sendTaskAssignedEmail(newAssignee.email, newAssignee.name, task).catch(() => {});
+    res.json(task);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 
 module.exports = router;

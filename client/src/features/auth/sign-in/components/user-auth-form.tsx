@@ -82,27 +82,23 @@ export function UserAuthForm({
     <Form {...form}>
       <form
         onSubmit={form.handleSubmit(onSubmit)}
-        className={cn('grid gap-3', className)}
+        className={cn('grid gap-5', className)}
         {...props}
       >
         <FormField
           control={form.control}
           name='email'
           render={({ field }) => (
-            <FormItem>
-              <FormLabel requiredMarker>Email</FormLabel>
+            <FormItem className='space-y-2'>
+              <FormLabel className='text-sm font-medium'>Email</FormLabel>
               <FormControl>
-                <Input placeholder='admin@tasktracker.com' {...field} />
+                <Input
+                  className='h-11 text-base'
+                  placeholder='admin@tasktracker.com'
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
-              {showForgotPassword && (
-                <Link
-                  to='/forgot-password'
-                  className='absolute end-0 -top-0.5 text-sm font-medium text-muted-foreground hover:opacity-75'
-                >
-                  Forgot password?
-                </Link>
-              )}
             </FormItem>
           )}
         />
@@ -110,20 +106,31 @@ export function UserAuthForm({
           control={form.control}
           name='password'
           render={({ field }) => (
-            <FormItem className='relative'>
-              <FormLabel requiredMarker>Password</FormLabel>
+            <FormItem className='relative space-y-2'>
+              <FormLabel className='text-sm font-medium'>Password</FormLabel>
               <FormControl>
-                <PasswordInput placeholder='********' {...field} />
+                <PasswordInput
+                  className='h-11 text-base'
+                  placeholder='********'
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
+              <Link
+                to='/forgot-password'
+                className='text-muted-foreground absolute end-0 -top-0.5 text-sm font-medium hover:opacity-75'
+              >
+                Forgot password?
+              </Link>
             </FormItem>
           )}
         />
-        <Button className='mt-2' disabled={isLoading}>
+        <Button className='mt-2 h-11 text-base' disabled={isLoading}>
           {isLoading ? <Loader2 className='animate-spin' /> : <LogIn />}
           Sign in
         </Button>
       </form>
+
     </Form>
   )
 }

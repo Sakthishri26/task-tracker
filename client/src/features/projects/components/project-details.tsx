@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useParams, Link } from '@tanstack/react-router'
+import { Link, Outlet, useParams, useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, Pencil, Users, Activity, ListTodo } from 'lucide-react'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
@@ -16,6 +16,10 @@ export function ProjectDetails() {
   const { projectId } = useParams({
     from: '/_authenticated/projects/$projectId',
   })
+  const isEditing = useRouterState({
+    select: ({ location }) =>
+      location.pathname === `/projects/${projectId}/edit`,
+  })
   const { auth } = useAuthStore()
 
   const { data, isLoading } = useQuery({
@@ -28,6 +32,7 @@ export function ProjectDetails() {
     queryFn: async () => (await api.get(`/tasks?projectId=${projectId}`)).data,
   })
 
+  if (isEditing) return <Outlet />
   if (isLoading) return <div className='p-8'>Loading project...</div>
   const project = data?.project
   const activities = data?.activities || []
@@ -65,12 +70,11 @@ export function ProjectDetails() {
       <Main className='space-y-6'>
         <div className='flex flex-wrap items-center justify-between gap-4'>
           <div className='space-y-1'>
-            <Link
-              to='/projects'
-              className='inline-flex items-center text-sm text-muted-foreground hover:text-foreground'
-            >
-              <ArrowLeft className='mr-1 h-4 w-4' /> Back to Projects
-            </Link>
+            <Button asChild size='sm'>
+              <Link to='/projects'>
+                <ArrowLeft className='mr-1 h-4 w-4' /> Back to Projects
+              </Link>
+            </Button>
             <div className='flex items-center gap-2'>
               <Badge variant='outline'>{project.code}</Badge>
               <h2 className='text-2xl font-bold'>{project.name}</h2>
@@ -82,10 +86,14 @@ export function ProjectDetails() {
               </p>
             )}
           </div>
-          {canManage && (
-            <Button variant='outline' asChild>
-              <Link to='/projects/$projectId/edit' params={{ projectId }}>
-                <Pencil className='mr-2 h-4 w-4' /> Edit Project
+          {isAdmin && (
+            <Button asChild>
+              <Link
+                to='/projects/$projectId/edit'
+                params={{ projectId }}
+              >
+                <Pencil className='mr-2 h-4 w-4' />
+                Edit Project
               </Link>
             </Button>
           )}

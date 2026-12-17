@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
+import { PasswordInput } from '@/components/password-input'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { ThemeSwitch } from '@/components/theme-switch'
 
@@ -80,22 +81,20 @@ export function AddUserPage({ userId }: { userId?: string }) {
   return (
     <>
       <Header fixed>
-        <div className='ms-auto flex items-center space-x-4'>
+         <div className='ms-auto flex items-center gap-3'>
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
       </Header>
 
       <Main>
+        <Button asChild className='mb-3'>
+          <Link to='/users'>
+            <ArrowLeft className='mr-2 h-4 w-4' /> Back to Users
+          </Link>
+        </Button>
         <div className='mx-auto w-full max-w-2xl'>
-          <div className='mb-6 text-center'>
-            <div className='flex justify-start'>
-              <Button variant='ghost' asChild className='mb-3 -ml-3'>
-                <Link to='/users'>
-                  <ArrowLeft className='mr-2 h-4 w-4' /> Back to Users
-                </Link>
-              </Button>
-            </div>
+          <div className='mb-6 text-left'>
             <h2 className='text-2xl font-bold tracking-tight'>
               {userId ? 'Edit User' : 'Add User'}
             </h2>
@@ -106,13 +105,14 @@ export function AddUserPage({ userId }: { userId?: string }) {
             </p>
           </div>
 
-          <div className='w-full space-y-5 rounded-md border p-6'>
+          <div className='w-full space-y-5 rounded-md border bg-card p-6'>
             <div className='space-y-2'>
               <Label htmlFor='name' requiredMarker>
                 Full Name
               </Label>
               <Input
                 id='name'
+                className='max-w-xl'
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -124,6 +124,7 @@ export function AddUserPage({ userId }: { userId?: string }) {
               <Input
                 id='email'
                 type='email'
+                className='max-w-xl'
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -132,9 +133,9 @@ export function AddUserPage({ userId }: { userId?: string }) {
               <Label htmlFor='password' requiredMarker={!userId}>
                 {userId ? 'New Password (optional)' : 'Password (min 6 chars)'}
               </Label>
-              <Input
+              <PasswordInput
                 id='password'
-                type='password'
+                className='max-w-xl'
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />

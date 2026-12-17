@@ -57,7 +57,7 @@ export function RoleEditPage({ roleId }: { roleId: string }) {
         {isLoading ? (
           <p className='text-muted-foreground'>Loading role...</p>
         ) : (
-          <div className='max-w-xl space-y-5 rounded-md border p-6'>
+          <div className='max-w-xl space-y-5 rounded-md border bg-card p-6'>
             <div className='space-y-2'>
               <Label htmlFor='role-name' requiredMarker>
                 Role Name

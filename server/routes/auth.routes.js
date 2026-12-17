@@ -1,9 +1,11 @@
+const { sendForgotPasswordEmail } = require('../services/email.service');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth.middleware');
+
 
 const router = express.Router();
 
@@ -78,9 +80,41 @@ router.post('/forgot-password', async (req, res) => {
     user.resetPasswordToken = crypto.createHash('sha256').update(resetToken).digest('hex');
     user.resetPasswordExpires = Date.now() + 3600000;
     await user.save();
+    await sendForgotPasswordEmail(user.email, user.name, resetToken);
 
-    console.log(`Password reset token for ${user.email}: ${resetToken}`);
     res.json({ message: 'If that email exists, a reset link was sent.' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+router.post('/reset-password', async (req, res) => {
+  try {
+    const token = String(req.body?.token || '');
+    const password = String(req.body?.password || '');
+
+    if (!token || password.length < 6) {
+      return res.status(400).json({
+        message: 'A valid reset token and a password of at least 6 characters are required.',
+      });
+    }
+
+    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+    const user = await User.findOne({
+      resetPasswordToken: hashedToken,
+      resetPasswordExpires: { $gt: Date.now() },
+    });
+
+    if (!user) {
+      return res.status(400).json({ message: 'Reset link is invalid or has expired.' });
+    }
+
+    user.password = await bcrypt.hash(password, 10);
+    user.resetPasswordToken = undefined;
+    user.resetPasswordExpires = undefined;
+    await user.save();
+
+    res.json({ message: 'Your password has been reset. You can now sign in.' });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

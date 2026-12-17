@@ -61,15 +61,13 @@ export function DesignationFormPage({
         </div>
       </Header>
       <Main>
+        <Button asChild className='mb-3'>
+          <Link to='/designations'>
+            <ArrowLeft className='mr-2 h-4 w-4' /> Back to Designations
+          </Link>
+        </Button>
         <div className='mx-auto w-full max-w-xl'>
-          <div className='mb-6 text-center'>
-            <div className='flex justify-start'>
-              <Button variant='ghost' asChild className='mb-3 -ml-3'>
-                <Link to='/designations'>
-                  <ArrowLeft className='mr-2 h-4 w-4' /> Back to Designations
-                </Link>
-              </Button>
-            </div>
+          <div className='mb-6 text-left'>
             <h2 className='text-2xl font-bold tracking-tight'>
               {designationId ? 'Edit Designation' : 'Add Designation'}
             </h2>
@@ -79,7 +77,7 @@ export function DesignationFormPage({
               Loading designation...
             </p>
           ) : (
-            <div className='w-full space-y-5 rounded-md border p-6'>
+            <div className='w-full space-y-5 rounded-md border bg-card p-6'>
               <div className='space-y-2'>
                 <Label htmlFor='designation-name' requiredMarker>
                   Name

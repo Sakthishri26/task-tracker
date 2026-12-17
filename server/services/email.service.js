@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const sendEmail = require('../utils/sendEmail');
 
 const transporter = nodemailer.createTransport({
   host: process.env.MAILTRAP_HOST,
@@ -66,8 +67,26 @@ const sendTaskUpdatedEmail = async (email, name, task) => {
   });
 };
 
+// 4. Forgot Password Email
+const sendForgotPasswordEmail = async (email, name, resetToken) => {
+  const resetUrl = `${process.env.CLIENT_URL}/reset-password?token=${resetToken}`;
+  await sendEmail({
+    to: email,
+    subject: 'Password Reset Request',
+    html: `
+      <h3>Hi ${name},</h3>
+      <p>We received a request to reset your password. Click the link below or use the reset token:</p>
+      <p><a href="${resetUrl}">${resetUrl}</a></p>
+      <p><strong>Reset Token:</strong> <code>${resetToken}</code></p>
+      <p>This token expires in 1 hour.</p>
+    `,
+  });
+};
+
+
 module.exports = {
   sendWelcomeEmail,
   sendTaskAssignedEmail,
   sendTaskUpdatedEmail,
+  sendForgotPasswordEmail,
 };

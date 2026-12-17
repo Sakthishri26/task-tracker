@@ -25,6 +25,15 @@ const taskSchema = new mongoose.Schema(
       default: 'PENDING',
     },
     dueDate: { type: Date, required: true },
+    files: [
+      {
+        fileName: { type: String, required: true },
+        filePath: { type: String, required: true },
+        fileSize: { type: Number, default: 0 },
+        uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        uploadedAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );
