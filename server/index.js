@@ -1,5 +1,4 @@
 require('dotenv').config();
-const path = require('path');
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -7,35 +6,32 @@ const bcrypt = require('bcryptjs');
 const User = require('./models/User');
 const Task = require('./models/Task');
 
-
 const app = express();
 app.use(express.json());
 
+const allowedOrigin = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
 app.use(
   cors({
-    origin: [
-      process.env.CLIENT_URL || 'http://localhost:5173',
-      ...(process.env.CLIENT_URL ? [process.env.CLIENT_URL] : []),
-    ],
+    origin: allowedOrigin,
     credentials: true,
   })
 );
 
-
 app.use('/api/auth', require('./routes/auth.routes'));
 app.use('/api/designations', require('./routes/designations.routes'));
 app.use('/api/users', require('./routes/user.routes'));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/api/projects', require('./routes/project.routes'));
 app.use('/api/tasks', require('./routes/task.routes'));
 app.use('/api/dashboard', require('./routes/dashboard.routes'));
 app.use('/api/activity', require('./routes/activity.routes'));
 app.use('/api/roles', require('./routes/role.routes'));
 
-const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-const adminPassword = process.env.ADMIN_PASSWORD;
+const seedInitialAdmin = async () => {
+  const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD;
 
-if (adminEmail && adminPassword) {
+  if (!adminEmail || !adminPassword) return;
+
   const existingAdmin = await User.findOne({ email: adminEmail });
   if (!existingAdmin) {
     const hashedPassword = await bcrypt.hash(adminPassword, 10);
@@ -48,8 +44,7 @@ if (adminEmail && adminPassword) {
     });
     console.log(`Seeded admin user: ${adminEmail}`);
   }
-}
-
+};
 
 const migrateTaskStatuses = async () => {
   const statusMappings = [
@@ -70,7 +65,7 @@ mongoose
     await migrateTaskStatuses();
     await seedInitialAdmin();
     app.listen(process.env.PORT || 5000, () =>
-      console.log(`Server running on http://localhost:${process.env.PORT || 5000}`)
+      console.log(`Server running on port ${process.env.PORT || 5000}`)
     );
   })
   .catch((err) => console.error(err));
