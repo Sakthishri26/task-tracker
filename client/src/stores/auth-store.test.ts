@@ -7,11 +7,13 @@ async function importAuthStore() {
 }
 
 const sampleUser = {
-  accountNo: 'ACC-1',
-  email: 'user@example.com',
-  role: ['user'],
-  exp: 1_700_000_000,
+  id: '1',
+  name: 'Test User',
+  email: 'test@example.com',
+  role: 'ADMIN' as const,
+  isActive: true,
 }
+
 
 describe('useAuthStore', () => {
   beforeEach(() => {
