@@ -14,8 +14,7 @@ app.use(express.json());
 app.use(
   cors({
     origin: [
-      'http://localhost:5173',
-      'http://localhost:5174',
+      process.env.CLIENT_URL || 'http://localhost:5173',
       ...(process.env.CLIENT_URL ? [process.env.CLIENT_URL] : []),
     ],
     credentials: true,
@@ -33,21 +32,24 @@ app.use('/api/dashboard', require('./routes/dashboard.routes'));
 app.use('/api/activity', require('./routes/activity.routes'));
 app.use('/api/roles', require('./routes/role.routes'));
 
-const seedInitialAdmin = async () => {
-  const hashedPassword = await bcrypt.hash('Admin@123', 10);
-  await User.findOneAndUpdate(
-    { email: 'admin@tasktracker.com' },
-    {
+const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+const adminPassword = process.env.ADMIN_PASSWORD;
+
+if (adminEmail && adminPassword) {
+  const existingAdmin = await User.findOne({ email: adminEmail });
+  if (!existingAdmin) {
+    const hashedPassword = await bcrypt.hash(adminPassword, 10);
+    await User.create({
       name: 'System Admin',
-      email: 'admin@tasktracker.com',
+      email: adminEmail,
       password: hashedPassword,
       role: 'ADMIN',
       isActive: true,
-    },
-    { upsert: true, new: true }
-  );
-  console.log('Admin ready -> admin@tasktracker.com / Admin@123');
-};
+    });
+    console.log(`Seeded admin user: ${adminEmail}`);
+  }
+}
+
 
 const migrateTaskStatuses = async () => {
   const statusMappings = [

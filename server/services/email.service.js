@@ -69,7 +69,8 @@ const sendTaskUpdatedEmail = async (email, name, task) => {
 
 // 4. Forgot Password Email
 const sendForgotPasswordEmail = async (email, name, resetToken) => {
-  const resetUrl = `${process.env.CLIENT_URL}/reset-password?token=${resetToken}`;
+  const clientUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+  const resetUrl = `${clientUrl}/reset-password?token=${resetToken}`;
   await sendEmail({
     to: email,
     subject: 'Password Reset Request',
