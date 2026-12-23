@@ -1,6 +1,4 @@
 {
-  "buildCommand": "pnpm --dir client install && pnpm --dir client build",
-  "outputDirectory": "client/dist",
   "rewrites": [
     {
       "source": "/(.*)",
