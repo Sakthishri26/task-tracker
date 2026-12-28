@@ -46,7 +46,7 @@ export const sidebarData: SidebarData = {
           icon: Activity,
         },
         {
-          title: 'Tasks',
+          title: 'Task Board',
           url: '/tasks',
           icon: ListTodo,
         },

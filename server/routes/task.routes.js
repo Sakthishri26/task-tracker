@@ -80,7 +80,7 @@ router.get('/', protect, async (req, res) => {
       .populate('project', 'name code lead')
       .populate('assignee', 'name email')
       .populate('createdBy', 'name')
-      .sort({ createdAt: -1 });
+      .sort({ position: 1, createdAt: 1 });
 
     res.json(tasks);
   } catch (err) {
@@ -381,6 +381,13 @@ router.post('/', protect, async (req, res) => {
       return res.status(403).json({ message: 'Only Admin or Lead can create tasks' });
     }
 
+    const lastTodo = await Task.findOne({ status: 'TODO' })
+     .sort({ position: -1 })
+     .select('position')
+     .lean();
+    let nextPosition = (lastTodo?.position ?? -1) + 1;
+
+
     const createdTasks = [];
     for (const memberId of [...new Set(assigneeList.map(String))]) {
       const task = await Task.create({
@@ -390,8 +397,10 @@ router.post('/', protect, async (req, res) => {
         assignee: memberId,
         createdBy: req.user._id,
         priority: priority || 'MEDIUM',
-        status: 'PENDING',
         dueDate,
+        status: 'TODO',
+        position: nextPosition++,
+        createdBy: req.user._id,
       });
 
       await ActivityLog.create({
@@ -419,69 +428,69 @@ router.post('/', protect, async (req, res) => {
 // Update task details (Admin or owning Project Lead only)
 router.patch('/:id', protect, async (req, res) => {
   try {
-    const task = await Task.findById(req.params.id).populate('project');
+    const task = await Task.findById(req.params.id).populate('project', 'lead members');
     if (!task) return res.status(404).json({ message: 'Task not found' });
 
+    const userId = req.user._id.toString();
     const isAdmin = req.user.role === 'ADMIN';
-    const isLead = task.project.lead.toString() === req.user._id.toString();
-    if (!isAdmin && !isLead) {
-      return res.status(403).json({ message: 'Only Admin or Lead can update tasks' });
+    const isLead =
+      req.user.role === 'LEAD' ||
+      task.project?.lead?.toString() === userId;
+
+    const assignees = Array.isArray(task.assignee)
+      ? task.assignee.map((a) => a.toString())
+      : task.assignee
+        ? [task.assignee.toString()]
+        : [];
+    const isOwnTask = assignees.includes(userId);
+
+    if (!isAdmin && !isLead && !isOwnTask) {
+      return res
+        .status(403)
+        .json({ message: 'Members can only move their own assigned tasks' });
     }
 
-    const { title, description, projectId, assigneeIds, priority, dueDate } = req.body;
-    const targetProject = projectId
-      ? await Project.findById(projectId)
-      : task.project;
-    if (!targetProject) {
-      return res.status(404).json({ message: 'Project not found' });
+    const validStatuses = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
+    if (req.body.status !== undefined) {
+      if (!validStatuses.includes(req.body.status)) {
+        return res.status(400).json({ message: 'Invalid status value' });
+      }
+
+      // Only move to bottom if status actually changed
+      if (task.status !== req.body.status) {
+        const lastInTarget = await Task.findOne({
+          status: req.body.status,
+          _id: { $ne: task._id },
+        })
+          .sort({ position: -1 })
+          .select('position')
+          .lean();
+
+        task.status = req.body.status;
+        task.position = (lastInTarget?.position ?? -1) + 1;
+      }
     }
 
-    const targetIsLead = targetProject.lead.toString() === req.user._id.toString();
-    if (!isAdmin && !targetIsLead) {
-      return res.status(403).json({ message: 'Only Admin or Lead can update tasks' });
+    if (isAdmin || isLead) {
+      if (req.body.title !== undefined) task.title = req.body.title;
+      if (req.body.description !== undefined) task.description = req.body.description;
+      if (req.body.priority !== undefined) task.priority = req.body.priority;
+      if (req.body.dueDate !== undefined) task.dueDate = req.body.dueDate;
+      if (req.body.projectId !== undefined) task.project = req.body.projectId;
+      if (req.body.assigneeIds !== undefined) task.assignee = req.body.assigneeIds;
     }
 
-    const assigneeList = (Array.isArray(assigneeIds) ? assigneeIds : [assigneeIds])
-      .filter(Boolean)
-      .map((item) => (typeof item === 'object' ? item._id || item.id : item));
-    if (!title?.trim() || assigneeList.length === 0 || !dueDate) {
-      return res.status(400).json({ message: 'Missing required fields' });
-    }
-
-    const teamIds = new Set([
-      targetProject.lead.toString(),
-      ...(targetProject.members || []).map((member) => member.toString()),
-    ]);
-    if (assigneeList.some((id) => !teamIds.has(id.toString()))) {
-      return res.status(400).json({ message: 'Assignee must belong to the selected project' });
-    }
-
-    const parsedDueDate = new Date(dueDate);
-    if (Number.isNaN(parsedDueDate.getTime())) {
-      return res.status(400).json({ message: 'Invalid due date' });
-    }
-
-    task.title = title.trim();
-    task.description = description?.trim() || '';
-    task.project = targetProject._id;
-    task.assignee = [...new Set(assigneeList.map(String))];
-    task.priority = priority || 'MEDIUM';
-    task.dueDate = parsedDueDate;
     await task.save();
+    const updated = await Task.findById(task._id)
+      .populate('project', 'name code lead')
+      .populate('assignee', 'name email');
 
-    await ActivityLog.create({
-      project: targetProject._id,
-      task: task._id,
-      actor: req.user._id,
-      action: 'TASK_UPDATED',
-      details: `Updated task "${task.title}"`,
-    });
-
-    res.json(task);
+    res.json(updated);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
+
 
 
 // 4. PATCH /api/tasks/:id/status (Status workflow)

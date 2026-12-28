@@ -1,8 +1,7 @@
-import { TaskImportExport } from './components/task-import-export'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Eye, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Eye, LayoutGrid, List, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
@@ -34,6 +33,8 @@ import {
   getPageItems,
   TABLE_PAGE_SIZE,
 } from '@/components/data-table'
+import { TaskBoard } from './components/task-board'
+import { TaskImportExport } from './components/task-import-export'
 import {
   formatTaskAssignees,
   getTaskAssigneeId,
@@ -43,13 +44,22 @@ import {
 } from './task-assignees'
 
 const STATUS_LABELS: Record<string, string> = {
-  PENDING: 'Pending',
-  IN_PROGRESS: 'On Progress',
-  COMPLETED: 'Completed',
+  TODO: 'To Do',
+  IN_PROGRESS: 'In Progress',
+  IN_REVIEW: 'In Review',
+  DONE: 'Done',
 }
 
 export function Tasks() {
   const navigate = useNavigate()
+  const initialView =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('view') === 'board'
+      ? 'board'
+      : 'list'
+  const [viewMode, setViewMode] = useState<'list' | 'board'>(initialView)
+
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('ALL')
   const queryClient = useQueryClient()
   const { auth } = useAuthStore()
   const [page, setPage] = useState(1)
@@ -125,14 +135,20 @@ export function Tasks() {
       return false
     return true
   })
-  const totalPages = Math.ceil(filteredTasks.length / TABLE_PAGE_SIZE)
+
+  const projectFilteredTasks = filteredTasks.filter((t: any) => {
+    if (selectedProjectId === 'ALL') return true
+    return (t.project?._id || t.project) === selectedProjectId
+  })
+
+  const totalPages = Math.ceil(projectFilteredTasks.length / TABLE_PAGE_SIZE)
   const currentPage = Math.min(page, Math.max(totalPages, 1))
-  const paginatedTasks = getPageItems(filteredTasks, currentPage)
+  const paginatedTasks = getPageItems(projectFilteredTasks, currentPage)
 
   return (
     <>
       <Header fixed>
-         <div className='ms-auto flex items-center gap-3'>
+        <div className='ms-auto flex items-center gap-3'>
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
@@ -141,7 +157,7 @@ export function Tasks() {
       <Main>
         <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
           <div>
-            <h2 className='text-2xl font-bold tracking-tight'>Tasks</h2>
+            <h2 className='text-2xl font-bold tracking-tight'>Task Board</h2>
             <p className='text-muted-foreground'>
               {isAdmin
                 ? 'All tasks across every project and team member.'
@@ -155,7 +171,7 @@ export function Tasks() {
               statusFilter={statusFilter}
               priorityFilter={priorityFilter}
               assigneeFilter={assigneeFilter}
-              filteredCount={filteredTasks.length}
+              filteredCount={projectFilteredTasks.length}
               canImport={canCreateTask}
             />
             {canCreateTask && (
@@ -163,6 +179,50 @@ export function Tasks() {
                 <Plus className='mr-2 h-4 w-4' /> Create Task
               </Button>
             )}
+          </div>
+        </div>
+
+        {/* Top Controls: Project Selector Dropdown + List | Board Switcher */}
+        <div className='mb-4 flex flex-wrap items-center justify-between gap-3'>
+          <div className='w-full sm:w-64'>
+            <Select
+              value={selectedProjectId}
+              onValueChange={(value) => {
+                setSelectedProjectId(value)
+                setPage(1)
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder='Filter by Project' />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='ALL'>All Projects</SelectItem>
+                {projects.map((p: any) => (
+                  <SelectItem key={p._id} value={p._id}>
+                    [{p.code}] {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className='inline-flex items-center rounded-md border bg-card p-0.5'>
+            <Button
+              size='sm'
+              variant={viewMode === 'list' ? 'default' : 'ghost'}
+              onClick={() => setViewMode('list')}
+            >
+              <List className='mr-1.5 h-4 w-4' />
+              List
+            </Button>
+            <Button
+              size='sm'
+              variant={viewMode === 'board' ? 'default' : 'ghost'}
+              onClick={() => setViewMode('board')}
+            >
+              <LayoutGrid className='mr-1.5 h-4 w-4' />
+              Board
+            </Button>
           </div>
         </div>
 
@@ -196,23 +256,26 @@ export function Tasks() {
 
         {/* Filter Bar */}
         <div className='mb-4 flex flex-wrap gap-3'>
-          <Select
-            value={statusFilter}
-            onValueChange={(value) => {
-              setStatusFilter(value)
-              setPage(1)
-            }}
-          >
-            <SelectTrigger className='w-40'>
-              <SelectValue placeholder='Status' />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value='ALL'>All Statuses</SelectItem>
-              <SelectItem value='PENDING'>Pending</SelectItem>
-              <SelectItem value='IN_PROGRESS'>On Progress</SelectItem>
-              <SelectItem value='COMPLETED'>Completed</SelectItem>
-            </SelectContent>
-          </Select>
+          {viewMode === 'list' && (
+            <Select
+              value={statusFilter}
+              onValueChange={(value) => {
+                setStatusFilter(value)
+                setPage(1)
+              }}
+            >
+              <SelectTrigger className='w-40'>
+                <SelectValue placeholder='Status' />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='ALL'>All Statuses</SelectItem>
+                <SelectItem value='TODO'>To Do</SelectItem>
+                <SelectItem value='IN_PROGRESS'>In Progress</SelectItem>
+                <SelectItem value='IN_REVIEW'>In Review</SelectItem>
+                <SelectItem value='DONE'>Done</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
 
           <Select
             value={priorityFilter}
@@ -258,156 +321,180 @@ export function Tasks() {
           )}
         </div>
 
-        <div className='overflow-hidden rounded-2xl border border-border/70 bg-white shadow-sm dark:bg-card'>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className='w-16'>S.No</TableHead>
-                <TableHead>Project</TableHead>
-                <TableHead>Title</TableHead>
-                <TableHead>Assigned To</TableHead>
-                <TableHead>Assigner</TableHead>
-                <TableHead>Priority</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Create Date</TableHead>
-                <TableHead>Due Date</TableHead>
-                <TableHead>Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading ? (
-                <TableRow>
-                  <TableCell colSpan={10} className='h-24 text-center'>
-                    Loading tasks...
-                  </TableCell>
-                </TableRow>
-              ) : filteredTasks.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={10} className='h-24 text-center'>
-                    No tasks found in this view.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                paginatedTasks.map((t, index) => (
-                  <TableRow key={t._id}>
-                    <TableCell className='text-muted-foreground'>
-                      {(currentPage - 1) * TABLE_PAGE_SIZE + index + 1}
-                    </TableCell>
-                    <TableCell>
-                      {t.project?._id ? (
-                        <Link
-                          to='/projects/$projectId'
-                          params={{ projectId: t.project._id }}
-                        >
-                          <Badge variant='outline'>{t.project.code}</Badge>
-                        </Link>
-                      ) : (
-                        <Badge variant='outline'>{t.project?.code}</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className='space-y-1'>
-                        <Link
-                          to='/tasks/$taskId'
-                          params={{ taskId: t._id }}
-                          className='font-medium hover:underline'
-                        >
-                          {t.title}
-                        </Link>
-                        <p className='text-sm text-muted-foreground'>
-                          {t.description || 'No description.'}
-                        </p>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {formatTaskAssignees(t.assignee, t.project?.lead)}
-                    </TableCell>
-                    <TableCell>{t.createdBy?.name || '-'}</TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          t.priority === 'URGENT' || t.priority === 'HIGH'
-                            ? 'destructive'
-                            : 'secondary'
-                        }
-                      >
-                        {t.priority}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          t.status === 'COMPLETED' ? 'default' : 'outline'
-                        }
-                      >
-                        {STATUS_LABELS[t.status] || t.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className='text-xs text-muted-foreground'>
-                      {t.createdAt
-                        ? new Date(t.createdAt).toLocaleDateString()
-                        : '-'}
-                    </TableCell>
-                    <TableCell className='text-xs text-muted-foreground'>
-                      {new Date(t.dueDate).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>
-                      <div className='flex items-center gap-1'>
-                        <Button
-                          variant='ghost'
-                          size='icon'
-                          aria-label={`View ${t.title}`}
-                          title='View task details'
-                          onClick={() =>
-                            navigate({
-                              to: '/tasks/$taskId',
-                              params: { taskId: t._id },
-                            })
-                          }
-                        >
-                          <Eye className='h-4 w-4' />
-                        </Button>
-                        {isAdmin || isProjectLedBy(t.project?.lead, auth.user?.id) ? (
-                          <>
+        {/* View Switch: Board vs. Existing Task List */}
+                {viewMode === 'board' ? (
+          <TaskBoard
+            tasks={projectFilteredTasks}
+            currentUser={auth.user}
+            onSelectTask={(task) =>
+              navigate({
+                to: '/tasks/$taskId',
+                params: { taskId: task._id },
+                search: { view: 'board' },
+              })
+            }
+          />
+        ) : (
+
+          <>
+
+            <div className='overflow-hidden rounded-2xl border border-border/70 bg-white shadow-sm dark:bg-card'>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className='w-16'>S.No</TableHead>
+                    <TableHead>Project</TableHead>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Assigned To</TableHead>
+                    <TableHead>Assigner</TableHead>
+                    <TableHead>Priority</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Create Date</TableHead>
+                    <TableHead>Due Date</TableHead>
+                    <TableHead>Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={10} className='h-24 text-center'>
+                        Loading tasks...
+                      </TableCell>
+                    </TableRow>
+                  ) : projectFilteredTasks.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={10} className='h-24 text-center'>
+                        No tasks found in this view.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    paginatedTasks.map((t, index) => (
+                      <TableRow key={t._id}>
+                        <TableCell className='text-muted-foreground'>
+                          {(currentPage - 1) * TABLE_PAGE_SIZE + index + 1}
+                        </TableCell>
+                        <TableCell>
+                          {t.project?._id ? (
+                            <Link
+                              to='/projects/$projectId'
+                              params={{ projectId: t.project._id }}
+                            >
+                              <Badge variant='outline'>{t.project.code}</Badge>
+                            </Link>
+                          ) : (
+                            <Badge variant='outline'>{t.project?.code}</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className='space-y-1'>
+                            <Link
+                              to='/tasks/$taskId'
+                              params={{ taskId: t._id }}
+                              className='font-medium hover:underline'
+                            >
+                              {t.title}
+                            </Link>
+                            <p className='text-sm text-muted-foreground'>
+                              {t.description || 'No description.'}
+                            </p>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {formatTaskAssignees(t.assignee, t.project?.lead)}
+                        </TableCell>
+                        <TableCell>{t.createdBy?.name || '-'}</TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              t.priority === 'URGENT' || t.priority === 'HIGH'
+                                ? 'destructive'
+                                : 'secondary'
+                            }
+                          >
+                            {t.priority}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              t.status === 'DONE' ? 'default' : 'outline'
+                            }
+                          >
+                            {STATUS_LABELS[t.status] || t.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className='text-xs text-muted-foreground'>
+                          {t.createdAt
+                            ? new Date(t.createdAt).toLocaleDateString()
+                            : '-'}
+                        </TableCell>
+                        <TableCell className='text-xs text-muted-foreground'>
+                          {new Date(t.dueDate).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell>
+                          <div className='flex items-center gap-1'>
                             <Button
                               variant='ghost'
                               size='icon'
-                              aria-label={`Edit ${t.title}`}
-                              title='Edit task'
+                              aria-label={`View ${t.title}`}
+                              title='View task details'
                               onClick={() =>
                                 navigate({
-                                  to: '/tasks/$taskId/edit',
+                                  to: '/tasks/$taskId',
                                   params: { taskId: t._id },
                                 })
                               }
                             >
-                              <Pencil className='h-4 w-4' />
+                              <Eye className='h-4 w-4' />
                             </Button>
-                            <Button
-                              variant='ghost'
-                              size='icon'
-                              aria-label={`Delete ${t.title}`}
-                              title='Delete task'
-                              onClick={() => setTaskToDelete(t)}
-                            >
-                              <Trash2 className='h-4 w-4 text-destructive' />
-                            </Button>
-                          </>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-        <FixedTablePagination
-          page={currentPage}
-          totalItems={filteredTasks.length}
-          onPageChange={setPage}
-          disabled={isLoading}
-        />
+                            {isAdmin ||
+                            isProjectLedBy(t.project?.lead, auth.user?.id) ? (
+                              <>
+                                <Button
+                                  variant='ghost'
+                                  size='icon'
+                                  aria-label={`Edit ${t.title}`}
+                                  title='Edit task'
+                                  onClick={() =>
+                                    navigate({
+                                      to: '/tasks/$taskId/edit',
+                                      params: { taskId: t._id },
+                                    })
+                                  }
+                                >
+                                  <Pencil className='h-4 w-4' />
+                                </Button>
+                                <Button
+                                  variant='ghost'
+                                  size='icon'
+                                  aria-label={`Delete ${t.title}`}
+                                  title='Delete task'
+                                  onClick={() => setTaskToDelete(t)}
+                                >
+                                  <Trash2 className='h-4 w-4 text-destructive' />
+                                </Button>
+                              </>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+            <FixedTablePagination
+              page={currentPage}
+              totalItems={projectFilteredTasks.length}
+              onPageChange={setPage}
+              disabled={isLoading}
+            />
+          </>
+        )}
+
+        
+        
+
         <ConfirmDialog
           open={!!taskToDelete}
           onOpenChange={(open) => {

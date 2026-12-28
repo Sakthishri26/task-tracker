@@ -3,7 +3,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Send, Clock, MessageSquare } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -25,7 +24,6 @@ const getTaskAssigneeNames = (assignee: any) =>
     .join(', ')
 
 export function TaskDetailsSheet({ taskId, onClose, asPage = false }: { taskId: string | null; onClose?: () => void; asPage?: boolean }) {
-  const { auth } = useAuthStore()
   const queryClient = useQueryClient()
   const [commentText, setCommentText] = useState('')
 
@@ -35,16 +33,18 @@ export function TaskDetailsSheet({ taskId, onClose, asPage = false }: { taskId: 
     enabled: !!taskId,
   })
 
-  const statusMutation = useMutation({
-    mutationFn: async (status: string) => api.patch(`/tasks/${taskId}/status`, { status }),
+    const statusMutation = useMutation({
+    mutationFn: async (status: string) => api.patch(`/tasks/${taskId}`, { status }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['task-detail', taskId] })
       queryClient.invalidateQueries({ queryKey: ['tasks'] })
       queryClient.invalidateQueries({ queryKey: ['projects'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       toast.success('Status updated')
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Update failed'),
   })
+
 
   const commentMutation = useMutation({
     mutationFn: async () => api.post(`/tasks/${taskId}/comments`, { message: commentText }),
@@ -59,7 +59,6 @@ export function TaskDetailsSheet({ taskId, onClose, asPage = false }: { taskId: 
   const task = data?.task
   const comments = data?.comments || []
   const history = data?.history || []
-  const canManage = auth.user?.role === 'ADMIN' || (task?.project?.lead?._id || task?.project?.lead) === auth.user?.id
 
   const content = isLoading || !task ? (
     <div className='py-12 text-center text-sm'>Loading task...</div>
@@ -98,22 +97,30 @@ export function TaskDetailsSheet({ taskId, onClose, asPage = false }: { taskId: 
           <div><span className='block text-muted-foreground'>Create Date</span><strong>{task.createdAt ? new Date(task.createdAt).toLocaleDateString() : '-'}</strong></div>
           <div><span className='block text-muted-foreground'>Due Date</span><strong>{new Date(task.dueDate).toLocaleDateString()}</strong></div>
         </div>
-        <div className='space-y-1.5 border-t pt-2'>
+                <div className='space-y-1.5 border-t pt-2'>
           <Label className='text-xs'>Status</Label>
           <Select
-            value={task.status}
+            value={
+              task.status === 'PENDING'
+                ? 'TODO'
+                : task.status === 'COMPLETED'
+                  ? 'DONE'
+                  : task.status
+            }
             onValueChange={(val) => statusMutation.mutate(val)}
           >
             <SelectTrigger className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
-              <SelectValue />
+              <SelectValue placeholder='Select status' />
             </SelectTrigger>
-            <SelectContent className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
-              <SelectItem value='PENDING'>Pending</SelectItem>
+            <SelectContent>
+              <SelectItem value='TODO'>To Do</SelectItem>
               <SelectItem value='IN_PROGRESS'>In Progress</SelectItem>
-              <SelectItem value='COMPLETED' disabled={!canManage}>Completed {!canManage && '(Lead/Admin only)'}</SelectItem>
+              <SelectItem value='IN_REVIEW'>In Review</SelectItem>
+              <SelectItem value='DONE'>Done</SelectItem>
             </SelectContent>
           </Select>
         </div>
+
       </div>
 
       <TaskAttachmentsSection task={task} />
@@ -159,22 +166,34 @@ export function TaskDetailsSheet({ taskId, onClose, asPage = false }: { taskId: 
     </div>
   )
 
-  if (asPage) {
+    if (asPage) {
+    const cameFromBoard =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('view') === 'board'
+
     return (
       <>
         <Header fixed>
-                <div className='ms-auto flex items-center gap-3'>
-                  <ThemeSwitch />
-                  <ProfileDropdown />
-                </div>
+          <div className='ms-auto flex items-center gap-3'>
+            <ThemeSwitch />
+            <ProfileDropdown />
+          </div>
         </Header>
         <Main className='mx-auto w-full max-w-3xl space-y-4'>
-          <Button variant='outline' size='sm' asChild><Link to='/tasks'><ArrowLeft className='mr-2 h-4 w-4' /> Back to Tasks</Link></Button>
+          <Button variant='outline' size='sm' asChild>
+            <Link
+              to='/tasks'
+              search={cameFromBoard ? ({ view: 'board' } as never) : undefined}
+            >
+              <ArrowLeft className='mr-2 h-4 w-4' /> Back to Tasks
+            </Link>
+          </Button>
           {content}
         </Main>
       </>
     )
   }
+
 
   return (
     <Sheet open={!!taskId} onOpenChange={(o) => !o && onClose?.()}>

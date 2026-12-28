@@ -47,15 +47,8 @@ const seedInitialAdmin = async () => {
 };
 
 const migrateTaskStatuses = async () => {
-  const statusMappings = [
-    ['TODO', 'PENDING'],
-    ['IN_REVIEW', 'IN_PROGRESS'],
-    ['DONE', 'COMPLETED'],
-  ];
-
-  for (const [oldStatus, newStatus] of statusMappings) {
-    await Task.updateMany({ status: oldStatus }, { $set: { status: newStatus } });
-  }
+  await Task.updateMany({ status: 'PENDING' }, { $set: { status: 'TODO' } });
+  await Task.updateMany({ status: 'COMPLETED' }, { $set: { status: 'DONE' } });
 };
 
 mongoose

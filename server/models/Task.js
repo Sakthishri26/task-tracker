@@ -20,10 +20,16 @@ const taskSchema = new mongoose.Schema(
       default: 'MEDIUM',
     },
     status: {
-      type: String,
-      enum: ['PENDING', 'IN_PROGRESS', 'COMPLETED'],
-      default: 'PENDING',
+       type: String,
+       enum: ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'],
+       default: 'TODO',
     },
+    position: {
+       type: Number,
+       default: 0,
+    },
+
+
     dueDate: { type: Date, required: true },
     files: [
       {
