@@ -52,11 +52,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function Tasks() {
   const navigate = useNavigate()
-  const initialView =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('view') === 'board'
-      ? 'board'
-      : 'list'
+  const initialView = 'board'
   const [viewMode, setViewMode] = useState<'list' | 'board'>(initialView)
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>('ALL')
@@ -211,6 +207,7 @@ export function Tasks() {
               size='sm'
               variant={viewMode === 'list' ? 'default' : 'ghost'}
               onClick={() => setViewMode('list')}
+              className='hidden'
             >
               <List className='mr-1.5 h-4 w-4' />
               List
@@ -336,7 +333,7 @@ export function Tasks() {
           />
         ) : (
 
-          <>
+          <div className='hidden'>
 
             <div className='overflow-hidden rounded-2xl border border-border/70 bg-white shadow-sm dark:bg-card'>
               <Table>
@@ -489,7 +486,7 @@ export function Tasks() {
               onPageChange={setPage}
               disabled={isLoading}
             />
-          </>
+          </div>
         )}
 
         
