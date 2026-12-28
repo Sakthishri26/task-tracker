@@ -468,6 +468,33 @@ router.patch('/:id', protect, async (req, res) => {
 
         task.status = req.body.status;
         task.position = (lastInTarget?.position ?? -1) + 1;
+      } else if (
+        Number.isInteger(req.body.position) &&
+        req.body.position >= 0
+      ) {
+        const columnTasks = await Task.find({ status: task.status })
+          .sort({ position: 1, createdAt: 1 })
+          .select('_id')
+          .lean();
+        const currentIndex = columnTasks.findIndex(
+          (item) => item._id.toString() === task._id.toString()
+        );
+
+        if (currentIndex !== -1) {
+          const [movingTask] = columnTasks.splice(currentIndex, 1);
+          const targetIndex = Math.min(req.body.position, columnTasks.length);
+          columnTasks.splice(targetIndex, 0, movingTask);
+          task.position = targetIndex;
+
+          await Task.bulkWrite(
+            columnTasks.map((item, position) => ({
+              updateOne: {
+                filter: { _id: item._id },
+                update: { $set: { position } },
+              },
+            }))
+          );
+        }
       }
     }
 

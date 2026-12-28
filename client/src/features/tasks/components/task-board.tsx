@@ -8,11 +8,41 @@ import { Badge } from '@/components/ui/badge'
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE'
 
-const COLUMNS: { id: TaskStatus; label: string; accent: string }[] = [
-  { id: 'TODO', label: 'To Do', accent: 'border-t-slate-400' },
-  { id: 'IN_PROGRESS', label: 'In Progress', accent: 'border-t-blue-500' },
-  { id: 'IN_REVIEW', label: 'In Review', accent: 'border-t-amber-500' },
-  { id: 'DONE', label: 'Done', accent: 'border-t-emerald-600' },
+const COLUMNS: {
+  id: TaskStatus
+  label: string
+  accent: string
+  surface: string
+  header: string
+}[] = [
+  {
+    id: 'TODO',
+    label: 'To Do',
+    accent: 'border-t-slate-400',
+    surface: 'bg-slate-100 dark:bg-slate-900/50',
+    header: 'bg-slate-100 dark:bg-slate-900',
+  },
+  {
+    id: 'IN_PROGRESS',
+    label: 'In Progress',
+    accent: 'border-t-blue-500',
+    surface: 'bg-blue-50 dark:bg-blue-950/40',
+    header: 'bg-blue-50 dark:bg-blue-950',
+  },
+  {
+    id: 'IN_REVIEW',
+    label: 'In Review',
+    accent: 'border-t-amber-500',
+    surface: 'bg-amber-50 dark:bg-amber-950/40',
+    header: 'bg-amber-50 dark:bg-amber-950',
+  },
+  {
+    id: 'DONE',
+    label: 'Done',
+    accent: 'border-t-emerald-600',
+    surface: 'bg-emerald-50 dark:bg-emerald-950/40',
+    header: 'bg-emerald-50 dark:bg-emerald-950',
+  },
 ]
 
 const PRIORITY_BADGE: Record<string, string> = {
@@ -32,6 +62,8 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
   const queryClient = useQueryClient()
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null)
   const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null)
+  const [dragOverTaskId, setDragOverTaskId] = useState<string | null>(null)
+  const [dropAfterTask, setDropAfterTask] = useState(false)
 
   const canDragTask = (task: any): boolean => {
     if (!currentUser?.id) return false
@@ -53,11 +85,13 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
     mutationFn: async ({
       taskId,
       status,
+      position,
     }: {
       taskId: string
       status: TaskStatus
-    }) => (await api.patch(`/tasks/${taskId}`, { status })).data,
-    onMutate: async ({ taskId, status }) => {
+      position?: number
+    }) => (await api.patch(`/tasks/${taskId}`, { status, position })).data,
+    onMutate: async ({ taskId, status, position }) => {
       await queryClient.cancelQueries({ queryKey: ['tasks'] })
 
       // Snapshot previous cached queries (exact column + order) for rollback
@@ -65,9 +99,31 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
         queryKey: ['tasks'],
       })
 
-      // Optimistically place card strictly at the bottom of target column
+      // Optimistically move or reorder the card in the cached task list.
       queryClient.setQueriesData<any[]>({ queryKey: ['tasks'] }, (old) => {
         if (!Array.isArray(old)) return old
+
+        const movingTask = old.find((t) => t._id === taskId)
+        if (!movingTask) return old
+
+        if (movingTask.status === status && typeof position === 'number') {
+          const columnTasks = old
+            .filter((t) => t.status === status)
+            .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+          const remaining = columnTasks.filter((t) => t._id !== taskId)
+          remaining.splice(position, 0, movingTask)
+
+          const positionById = new Map(
+            remaining.map((task, index) => [task._id, index])
+          )
+
+          return old.map((task) => {
+            if (task.status !== status || !positionById.has(task._id)) {
+              return task
+            }
+            return { ...task, position: positionById.get(task._id) }
+          })
+        }
 
         const targetCards = old.filter(
           (t) => t.status === status && t._id !== taskId
@@ -77,9 +133,6 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
           -1
         )
         const nextPosition = maxPos + 1
-
-        const movingTask = old.find((t) => t._id === taskId)
-        if (!movingTask) return old
 
         const remaining = old.filter((t) => t._id !== taskId)
         return [...remaining, { ...movingTask, status, position: nextPosition }]
@@ -106,6 +159,8 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
 
   const handleColumnDrop = (targetStatus: TaskStatus) => {
     setDragOverCol(null)
+    setDragOverTaskId(null)
+    setDropAfterTask(false)
     if (!draggedTaskId) return
 
     const task = tasks.find((t) => t._id === draggedTaskId)
@@ -120,6 +175,47 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
     if (task.status === targetStatus) return
 
     moveMutation.mutate({ taskId: task._id, status: targetStatus })
+  }
+
+  const handleCardDrop = (
+    targetTaskId: string,
+    targetStatus: TaskStatus
+  ) => {
+    setDragOverCol(null)
+    setDragOverTaskId(null)
+    setDropAfterTask(false)
+    if (!draggedTaskId || draggedTaskId === targetTaskId) return
+
+    const task = tasks.find((t) => t._id === draggedTaskId)
+    const targetTask = tasks.find((t) => t._id === targetTaskId)
+    setDraggedTaskId(null)
+
+    if (!task || !targetTask) return
+    if (!canDragTask(task)) {
+      toast.error('You can only drag your own assigned tasks.')
+      return
+    }
+
+    if (task.status !== targetStatus) {
+      moveMutation.mutate({ taskId: task._id, status: targetStatus })
+      return
+    }
+
+    const columnTasks = tasks
+      .filter((t) => t.status === targetStatus)
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    const draggedIndex = columnTasks.findIndex((t) => t._id === task._id)
+    const targetIndex = columnTasks.findIndex((t) => t._id === targetTaskId)
+    let position = targetIndex + (dropAfterTask ? 1 : 0)
+
+    if (draggedIndex < position) position -= 1
+    if (position === draggedIndex) return
+
+    moveMutation.mutate({
+      taskId: task._id,
+      status: targetStatus,
+      position,
+    })
   }
 
   return (
@@ -148,11 +244,15 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
               e.preventDefault()
               handleColumnDrop(col.id)
             }}
-            className={`flex min-h-[480px] flex-col rounded-lg border border-t-4 ${col.accent} p-3 transition-colors ${
-              isOver ? 'bg-primary/10 ring-2 ring-primary/40' : 'bg-muted/35'
+            className={`flex h-[calc(100vh-15rem)] min-h-[480px] flex-col overflow-y-auto rounded-lg border border-t-4 ${col.accent} ${col.surface} p-3 transition-colors ${
+              isOver
+                ? 'ring-2 ring-primary/40'
+                : ''
             }`}
           >
-            <div className='mb-3 flex items-center justify-between px-1'>
+            <div
+              className={`sticky top-0 z-10 -mx-3 -mt-3 mb-3 flex items-center justify-between border-b px-4 py-3 ${col.header}`}
+            >
               <h3 className='text-sm font-semibold'>{col.label}</h3>
               <Badge variant='secondary' className='text-xs'>
                 {columnTasks.length}
@@ -199,13 +299,36 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
                       onDragEnd={() => {
                         setDraggedTaskId(null)
                         setDragOverCol(null)
+                        setDragOverTaskId(null)
+                        setDropAfterTask(false)
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        setDragOverTaskId(task._id)
+                        setDropAfterTask(
+                          e.clientY >
+                            e.currentTarget.getBoundingClientRect().top +
+                              e.currentTarget.getBoundingClientRect().height / 2
+                        )
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        handleCardDrop(task._id, col.id)
                       }}
                       onClick={() => onSelectTask(task)}
                       className={`group rounded-lg border bg-card p-3.5 shadow-sm transition hover:shadow-md ${
                         draggable
                           ? 'cursor-grab active:cursor-grabbing'
                           : 'cursor-pointer opacity-85'
-                      } ${draggedTaskId === task._id ? 'opacity-40' : ''}`}
+                      } ${draggedTaskId === task._id ? 'opacity-40' : ''} ${
+                        dragOverTaskId === task._id
+                          ? dropAfterTask
+                            ? 'border-b-2 border-b-primary'
+                            : 'border-t-2 border-t-primary'
+                          : ''
+                      }`}
                     >
                       <div className='mb-2 flex items-center justify-between gap-2'>
                         <Badge
