@@ -621,7 +621,8 @@ router.patch('/:id/status', protect, async (req, res) => {
 // 5. POST /api/tasks/:id/comments (Add comment)
 router.post('/:id/comments', protect, async (req, res) => {
   try {
-    if (!req.body.message?.trim()) {
+    const commentText = req.body.message?.trim();
+    if (!commentText) {
       return res.status(400).json({ message: 'Comment cannot be empty' });
     }
     const task = await Task.findById(req.params.id);
@@ -630,41 +631,39 @@ router.post('/:id/comments', protect, async (req, res) => {
     const comment = await TaskComment.create({
       task: task._id,
       user: req.user._id,
-      message: req.body.message.trim(),
+      message: commentText,
     });
 
     // Notify any @mentioned project members by email
-const taskWithMembers = await Task.findById(req.params.id).populate({
-  path: 'project',
-  select: 'name code lead members',
-  populate: [
-    { path: 'lead', select: 'name email' },
-    { path: 'members', select: 'name email' },
-  ],
-});
+    const taskWithMembers = await Task.findById(req.params.id).populate({
+      path: 'project',
+      select: 'name code lead members',
+      populate: [
+        { path: 'lead', select: 'name email' },
+        { path: 'members', select: 'name email' },
+      ],
+    });
 
-if (taskWithMembers?.project) {
-  const candidateUsers = [
-    taskWithMembers.project.lead,
-    ...(taskWithMembers.project.members || []),
-  ].filter(Boolean);
+    if (taskWithMembers?.project) {
+      const candidateUsers = [
+        taskWithMembers.project.lead,
+        ...(taskWithMembers.project.members || []),
+      ].filter(Boolean);
 
-  const mentionedUsers = candidateUsers.filter(
-    (u) =>
-      u._id.toString() !== req.user._id.toString() &&
-      message.toLowerCase().includes(`@${u.name.toLowerCase()}`)
-  );
+      const mentionedUsers = candidateUsers.filter(
+        (u) =>
+          u._id.toString() !== req.user._id.toString() &&
+          commentText.toLowerCase().includes(`@${u.name.toLowerCase()}`)
+      );
 
-  // Send mention email if your email helper is imported
-  for (const mentioned of mentionedUsers) {
-    try {
-      await sendMentionEmail?.(mentioned, req.user, taskWithMembers, message);
-    } catch (e) {
-      console.error('Mention email failed:', e.message);
+      for (const mentioned of mentionedUsers) {
+        try {
+          await sendMentionEmail?.(mentioned, req.user, taskWithMembers, commentText);
+        } catch (e) {
+          console.error('Mention email failed:', e.message);
+        }
+      }
     }
-  }
-}
-
 
     await ActivityLog.create({
       project: task.project,
@@ -680,6 +679,7 @@ if (taskWithMembers?.project) {
     res.status(500).json({ message: err.message });
   }
 });
+
 
 // PATCH /api/tasks/:id/comments/:commentId (Edit own comment only)
 router.patch('/:id/comments/:commentId', protect, async (req, res) => {

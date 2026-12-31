@@ -141,11 +141,7 @@ export function ProjectFormPage({ projectId }: { projectId?: string }) {
             <h2 className='text-2xl font-semibold tracking-tight'>
               {projectId ? 'Edit Project' : 'Create Project'}
             </h2>
-            <p className='text-sm text-muted-foreground'>
-              {projectId
-                ? 'Update project details, timeline, lead, and team members.'
-                : 'Create a project and assign a lead and team members.'}
-            </p>
+            
           </div>
 
           {projectId && isLoading ? (

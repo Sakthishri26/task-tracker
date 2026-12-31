@@ -70,6 +70,11 @@ export function TaskDetailsSheet({
     enabled: !!taskId,
   })
 
+  const { data: allUsers = [] } = useQuery<any[]>({
+    queryKey: ['users'],
+    queryFn: async () => (await api.get('/users')).data,
+  })
+
   const commentMutation = useMutation({
     mutationFn: async () =>
       api.post(`/tasks/${taskId}/comments`, { message: commentText }),
@@ -163,13 +168,26 @@ export function TaskDetailsSheet({
   const subtasks = data?.subtasks || []
 
 
+   const projectPeople = [
+    task?.project?.lead,
+    ...(task?.project?.members || []),
+    ...(Array.isArray(task?.assignee)
+      ? task.assignee
+      : task?.assignee
+        ? [task.assignee]
+        : []),
+  ].filter((u: any) => u && u._id && u.name)
+
+  const mentionSource = projectPeople.length > 0 ? projectPeople : allUsers
+
   const mentionUsers = Array.from(
-  new Map(
-    [task?.project?.lead, ...(task?.project?.members || [])]
-      .filter((u: any) => u && u._id && u.name)
-      .map((u: any) => [u._id, { _id: u._id, name: u.name, email: u.email }])
-  ).values()
-)
+    new Map(
+      mentionSource
+        .filter((u: any) => u && u._id && u.name)
+        .map((u: any) => [u._id, { _id: u._id, name: u.name, email: u.email }])
+    ).values()
+  )
+
 
 
   const isAdmin = auth.user?.role === 'ADMIN'

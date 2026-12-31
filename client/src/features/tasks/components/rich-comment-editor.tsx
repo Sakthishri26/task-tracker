@@ -108,11 +108,11 @@ export function RichCommentEditor({
     wrapSelection('[', `](${url.trim()})`, 'link text')
   }
 
-  const handleTextChange = (next: string, cursorPos: number) => {
+    const handleTextChange = (next: string, cursorPos: number) => {
     updateValue(next)
 
     const textBeforeCursor = next.slice(0, cursorPos)
-    const atMatch = textBeforeCursor.match(/(?:^|\s)@([^\s@]*)$/)
+    const atMatch = textBeforeCursor.match(/(?:^|\s)@([^@\n]{0,30})$/)
     if (atMatch) {
       setMentionQuery(atMatch[1].toLowerCase())
       setMentionStartIndex(cursorPos - atMatch[1].length - 1)
@@ -121,6 +121,7 @@ export function RichCommentEditor({
       setMentionStartIndex(-1)
     }
   }
+
 
   const insertMention = (user: MentionUser) => {
     if (mentionStartIndex < 0) return

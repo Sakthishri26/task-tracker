@@ -82,20 +82,8 @@ export const sidebarData: SidebarData = {
       items: [
         {
           title: 'Settings',
+          url: '/settings',
           icon: Settings,
-          items: [
-            {
-              title: 'Profile',
-              url: '/settings',
-              icon: UserCog,
-            },
-            {
-              title: 'Appearance',
-              url: '/settings/appearance',
-              icon: Command,
-            },
-            
-          ],
         },
       ],
     },
