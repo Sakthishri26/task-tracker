@@ -7,7 +7,6 @@ import {
   ListTodo,
   Settings,
   ShieldCheck,
-  UserCog,
   Users,
   CalendarRange
 } from 'lucide-react'
