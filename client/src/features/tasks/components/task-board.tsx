@@ -186,12 +186,6 @@ export function TaskBoard({ tasks, currentUser, onSelectTask, onEditTask }: Task
       return
     }
 
-    const canEditTask = (task: any): boolean => {
-  if (!currentUser?.id) return false
-  if (currentUser.role === 'ADMIN') return true
-  const leadId = task.project?.lead?._id || task.project?.lead
-  return !!leadId && String(leadId) === String(currentUser.id)
-}
 
     // Disallow reordering within the same column or dropping onto same column
     if (task.status === targetStatus) return

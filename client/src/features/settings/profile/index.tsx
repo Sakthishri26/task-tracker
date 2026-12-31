@@ -124,7 +124,8 @@ export function SettingsProfile() {
               {user?.name || 'User Profile'}
             </h1>
             <p className='text-sm text-muted-foreground'>
-              {user?.designation || user?.role || 'Team Member'}
+              {(user as any)?.designation || user?.role || 'Team Member'}
+
             </p>
           </div>
         </div>
@@ -226,19 +227,20 @@ export function SettingsProfile() {
                 </div>
               </div>
 
-              {user?.designation && (
-                <div className='flex items-start gap-2.5'>
-                  <Briefcase className='mt-0.5 h-4 w-4 shrink-0 text-muted-foreground' />
-                  <div>
-                    <span className='block text-xs text-muted-foreground'>
-                      Designation
-                    </span>
-                    <span className='font-medium text-foreground'>
-                      {user.designation}
-                    </span>
-                  </div>
-                </div>
-              )}
+              {(user as any)?.designation && (
+  <div className='flex items-start gap-2.5'>
+    <Briefcase className='mt-0.5 h-4 w-4 shrink-0 text-muted-foreground' />
+    <div>
+      <span className='block text-xs text-muted-foreground'>
+        Designation
+      </span>
+      <span className='font-medium text-foreground'>
+        {(user as any).designation}
+      </span>
+    </div>
+  </div>
+)}
+
 
               <div className='border-t border-border pt-3'>
                 <span className='mb-2 block text-xs font-medium text-muted-foreground'>

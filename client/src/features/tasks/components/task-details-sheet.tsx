@@ -9,7 +9,6 @@ import {
   Folder,
   MessageSquare,
   Pencil,
-  Send,
   Tag,
   Trash2,
   UserRound,
