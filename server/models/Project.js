@@ -12,6 +12,10 @@ const projectSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     code: { type: String, required: true, unique: true, uppercase: true, trim: true },
+    taskCounter: {
+     type: Number,
+     default: 0,
+    },
     description: { type: String, default: '', trim: true },
     startDate: { type: Date, required: true },
     dueDate: { type: Date, required: true },
@@ -20,6 +24,9 @@ const projectSchema = new mongoose.Schema(
       enum: ['PENDING', 'IN_PROGRESS', 'COMPLETED'],
       default: 'IN_PROGRESS',
     },
+
+   
+
 
     lead: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     members: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],

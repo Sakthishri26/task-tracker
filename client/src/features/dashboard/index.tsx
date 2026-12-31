@@ -1,13 +1,17 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
-  FolderKanban,
-  ListTodo,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  FolderKanban,
+  ListTodo,
 } from 'lucide-react'
 import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
@@ -15,7 +19,11 @@ import { ProfileDropdown } from '@/components/profile-dropdown'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { ProjectProgressList } from './components/project-progress-list'
 
+const OVERDUE_STEP = 5
+
 export function Dashboard() {
+  const [visibleOverdueCount, setVisibleOverdueCount] = useState(OVERDUE_STEP)
+
   const { data, isLoading } = useQuery({
     queryKey: ['dashboard'],
     queryFn: async () => (await api.get('/dashboard')).data,
@@ -35,6 +43,10 @@ export function Dashboard() {
         ? 'Project Lead Overview'
         : 'My Tasks Overview'
 
+  const overdueTasks = data?.overdueTasks || []
+  const visibleOverdueTasks = overdueTasks.slice(0, visibleOverdueCount)
+  const hasMoreOverdue = visibleOverdueCount < overdueTasks.length
+
   return (
     <>
       <Header fixed>
@@ -52,24 +64,30 @@ export function Dashboard() {
             </h1>
             <p className='mt-1 text-sm text-muted-foreground'>{roleLabel}</p>
           </div>
-          
         </div>
 
         <div className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-          <Card className='overflow-hidden rounded-2xl border-0 bg-gradient-to-br from-emerald-950 via-emerald-800 to-emerald-700 text-white shadow-lg shadow-emerald-950/10 dark:from-emerald-900 dark:via-emerald-800 dark:to-teal-800'>
+          <Card
+            style={{
+              background:
+                'linear-gradient(135deg, var(--primary) 0%, var(--ring) 100%)',
+              color: 'var(--primary-foreground)',
+            }}
+            className='overflow-hidden rounded-2xl border-0 shadow-lg'
+          >
             <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
-              <CardTitle className='text-sm font-medium text-white/80'>
+              <CardTitle className='text-sm font-medium text-primary-foreground/85'>
                 Projects
               </CardTitle>
-              <div className='rounded-xl bg-white/10 p-2'>
-                <FolderKanban className='size-4 text-white' />
+              <div className='rounded-xl bg-white/15 p-2'>
+                <FolderKanban className='size-4 text-primary-foreground' />
               </div>
             </CardHeader>
             <CardContent className='space-y-1'>
               <div className='text-3xl font-semibold tracking-tight'>
                 {summary.totalProjects}
               </div>
-              <p className='text-xs text-white/65'>
+              <p className='text-xs text-primary-foreground/75'>
                 Projects in your workspace
               </p>
             </CardContent>
@@ -80,7 +98,7 @@ export function Dashboard() {
               <CardTitle className='text-sm font-medium text-muted-foreground'>
                 Pending Tasks
               </CardTitle>
-              <div className='rounded-xl bg-primary/8 p-2 text-primary'>
+              <div className='rounded-xl bg-primary/10 p-2 text-primary'>
                 <ListTodo className='size-4' />
               </div>
             </CardHeader>
@@ -145,36 +163,93 @@ export function Dashboard() {
 
             <div className='grid gap-4'>
               <Card className='rounded-2xl border-border/70 bg-card shadow-sm'>
-                <CardHeader>
+                <CardHeader className='flex flex-row items-center justify-between'>
                   <CardTitle className='text-base font-semibold'>
-                    Overdue Tasks
+                    Overdue Tasks ({overdueTasks.length})
                   </CardTitle>
+                  {overdueTasks.length > 0 && (
+                    <span className='text-xs text-muted-foreground'>
+                      Showing {visibleOverdueTasks.length} of{' '}
+                      {overdueTasks.length}
+                    </span>
+                  )}
                 </CardHeader>
                 <CardContent className='space-y-2'>
-                  {(data?.overdueTasks || []).length === 0 ? (
+                  {overdueTasks.length === 0 ? (
                     <p className='text-sm text-muted-foreground'>
                       No overdue tasks!
                     </p>
                   ) : (
-                    data.overdueTasks.map((t: any) => (
-                      <Link
-                        key={t._id}
-                        to='/tasks'
-                        className='flex items-center justify-between rounded-xl border border-destructive/40 bg-background/70 p-3 text-xs hover:bg-muted/50'
-                      >
-                        <div>
-                          <span className='font-semibold'>
-                            [{t.project?.code}] {t.title}
-                          </span>
-                          <p className='text-muted-foreground'>
-                            Assigned to {t.assignee?.name}
-                          </p>
+                    <>
+                      {visibleOverdueTasks.map((t: any) => (
+                        <Link
+                          key={t._id}
+                          to='/tasks/$taskId'
+                          params={{ taskId: t._id }}
+                          className='flex items-center justify-between rounded-xl border border-destructive/40 bg-background/70 p-3 text-xs hover:bg-muted/50'
+                        >
+                          <div>
+                            <span className='font-semibold'>
+                              {t.taskKey
+                                ? `${t.taskKey} · `
+                                : `[${t.project?.code}] `}
+                              {t.title}
+                            </span>
+                            <p className='text-muted-foreground'>
+                              Assigned to{' '}
+                              {Array.isArray(t.assignee)
+                                ? t.assignee
+                                    .map((a: any) => a?.name)
+                                    .filter(Boolean)
+                                    .join(', ')
+                                : t.assignee?.name}
+                            </p>
+                          </div>
+                          <Badge variant='destructive'>
+                            Due {new Date(t.dueDate).toLocaleDateString()}
+                          </Badge>
+                        </Link>
+                      ))}
+
+                      {(hasMoreOverdue ||
+                        visibleOverdueCount > OVERDUE_STEP) && (
+                        <div className='flex items-center justify-center gap-2 pt-2'>
+                          {hasMoreOverdue && (
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='sm'
+                              onClick={() =>
+                                setVisibleOverdueCount(
+                                  (prev) => prev + OVERDUE_STEP
+                                )
+                              }
+                            >
+                              <ChevronDown className='mr-1.5 h-4 w-4' />
+                              View more (
+                              {Math.min(
+                                OVERDUE_STEP,
+                                overdueTasks.length - visibleOverdueCount
+                              )}{' '}
+                              more)
+                            </Button>
+                          )}
+                          {visibleOverdueCount > OVERDUE_STEP && (
+                            <Button
+                              type='button'
+                              variant='ghost'
+                              size='sm'
+                              onClick={() =>
+                                setVisibleOverdueCount(OVERDUE_STEP)
+                              }
+                            >
+                              <ChevronUp className='mr-1.5 h-4 w-4' />
+                              Show less
+                            </Button>
+                          )}
                         </div>
-                        <Badge variant='destructive'>
-                          Due {new Date(t.dueDate).toLocaleDateString()}
-                        </Badge>
-                      </Link>
-                    ))
+                      )}
+                    </>
                   )}
                 </CardContent>
               </Card>

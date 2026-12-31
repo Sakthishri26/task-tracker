@@ -3,6 +3,22 @@ const mongoose = require('mongoose');
 const taskSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
+    taskKey: {
+     type: String,
+     trim: true,
+     index: true,
+    },
+    issueType: {
+     type: String,
+     enum: ['EPIC', 'STORY', 'TASK', 'BUG', 'SUBTASK'],
+     default: 'TASK',
+    },
+    parentTask: {
+     type: mongoose.Schema.Types.ObjectId,
+     ref: 'Task',
+     default: null,
+   },
+
     description: { type: String, default: '', trim: true },
     project: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true },
     assignee: {

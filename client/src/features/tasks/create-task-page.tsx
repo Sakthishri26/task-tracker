@@ -3,15 +3,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, Eye, Save, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
-import { Header } from '@/components/layout/header'
-import { Main } from '@/components/layout/main'
-import { ProfileDropdown } from '@/components/profile-dropdown'
-import { ThemeSwitch } from '@/components/theme-switch'
+import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -23,6 +24,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { Header } from '@/components/layout/header'
+import { Main } from '@/components/layout/main'
+import { ProfileDropdown } from '@/components/profile-dropdown'
+import { ThemeSwitch } from '@/components/theme-switch'
+import { IssueTypeBadge } from './components/issue-type-badge'
+import { StatusBadge } from './components/status-badge'
 import { TaskAttachmentsSection } from './components/task-attachments-section'
 
 export function CreateTaskPage({ taskId }: { taskId?: string }) {
@@ -34,7 +41,11 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [priority, setPriority] = useState('MEDIUM')
-  const [status, setStatus] = useState('PENDING')
+  const [status, setStatus] = useState('TODO')
+  const [issueType, setIssueType] = useState('TASK')
+  const [parentTaskId, setParentTaskId] = useState('')
+
+
   const [dueDate, setDueDate] = useState('')
   const [assigneeIds, setAssigneeIds] = useState<string[]>([])
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([])
@@ -55,6 +66,16 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
     queryFn: async () => (await api.get(`/tasks/${taskId}`)).data,
     enabled: !!taskId,
   })
+    const { data: projectTasks = [] } = useQuery<any[]>({
+    queryKey: ['tasks', projectId],
+    queryFn: async () => (await api.get(`/tasks?projectId=${projectId}`)).data,
+    enabled: !!projectId && issueType === 'SUBTASK',
+  })
+
+  const availableParentTasks = projectTasks.filter(
+    (t: any) => t._id !== taskId && t.issueType !== 'SUBTASK'
+  )
+
 
   useEffect(() => {
     const task = taskDetail?.task
@@ -63,7 +84,16 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
     setTitle(task.title || '')
     setDescription(task.description || '')
     setPriority(task.priority || 'MEDIUM')
-    setStatus(task.status || 'PENDING')
+    setIssueType(task.issueType || 'TASK')
+    setParentTaskId(task.parentTask?._id || task.parentTask || '')
+
+    const normalizedStatus =
+      task.status === 'PENDING'
+        ? 'TODO'
+        : task.status === 'COMPLETED'
+          ? 'DONE'
+          : task.status || 'TODO'
+    setStatus(normalizedStatus)
     setDueDate(task.dueDate?.slice(0, 10) || '')
     const raw = Array.isArray(task.assignee)
       ? task.assignee
@@ -88,7 +118,9 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     )
 
-  const handleAttachmentChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAttachmentChange = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const selectedFiles = Array.from(event.target.files || [])
     event.target.value = ''
     if (selectedFiles.length === 0) return
@@ -135,12 +167,12 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
         dueDate,
         assigneeId: assigneeIds[0],
         assigneeIds,
+        issueType,
+        parentTaskId: issueType === 'SUBTASK' ? parentTaskId : null,
+
       }
       if (taskId) {
         const result = await api.patch(`/tasks/${taskId}`, payload)
-        if (status !== taskDetail?.task?.status) {
-          await api.patch(`/tasks/${taskId}/status`, { status })
-        }
         return { result, failedUploads: 0 }
       }
 
@@ -186,7 +218,12 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
   })
 
   const isValid =
-    projectId && title.trim() && dueDate && assigneeIds.length > 0
+  projectId &&
+  title.trim() &&
+  dueDate &&
+  assigneeIds.length > 0 &&
+  (issueType !== 'SUBTASK' || !!parentTaskId)
+
 
   return (
     <>
@@ -198,33 +235,32 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
       </Header>
 
       <Main>
-        <Button variant='outline' size='sm' className='mb-4' asChild>
+        <Button asChild size='sm' className='mb-4'>
           <Link to='/tasks'>
             <ArrowLeft className='mr-2 h-4 w-4' /> Back to Tasks
           </Link>
         </Button>
 
-        <div className='mx-auto w-full max-w-3xl'>
-          <div className='mb-6 text-left'>
-            <h2 className='text-2xl font-bold tracking-tight'>
+        <div className='mx-auto w-full max-w-5xl'>
+          <div className='mb-5 border-b pb-4 text-left'>
+            <p className='mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+              {taskId ? 'Issue details' : 'New issue'}
+            </p>
+            <h2 className='text-2xl font-semibold tracking-tight'>
               {taskId ? 'Edit Task' : 'Create Task'}
             </h2>
-            <p className='text-muted-foreground text-sm'>
-              {taskId
-                ? 'Update task details and assignment.'
-                : 'Create a task and assign it to one or more team members.'}
-            </p>
+          
           </div>
 
           {taskId && isLoading ? (
-            <p className='text-muted-foreground text-sm'>Loading task...</p>
+            <p className='text-sm text-muted-foreground'>Loading task...</p>
           ) : (
-            <div className='w-full space-y-5 rounded-md border border-slate-200 bg-white p-6 text-slate-950 dark:border-slate-200 dark:bg-white dark:text-slate-950'>
-              <div className='grid gap-4 sm:grid-cols-2'>
-                <div className='space-y-2'>
+            <div className='w-full space-y-6 rounded-xl border border-slate-200 bg-white p-6 text-slate-950 shadow-sm dark:border-slate-200 dark:bg-white dark:text-slate-950'>
+              <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
+                <div className='min-w-0 space-y-2'>
                   <Label>Project</Label>
                   <Select value={projectId} onValueChange={setProjectId}>
-                    <SelectTrigger className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
+                    <SelectTrigger className='h-9 w-full bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
                       <SelectValue placeholder='Select project...' />
                     </SelectTrigger>
                     <SelectContent className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
@@ -237,16 +273,51 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
                   </Select>
                 </div>
 
-                <div className='space-y-2'>
+                <div className='min-w-0 space-y-2'>
                   <Label>Title</Label>
                   <Input
-                    className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'
+                    className='h-9 w-full bg-white text-slate-950 dark:bg-white dark:text-slate-950'
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder='Task title'
                   />
                 </div>
               </div>
+
+                            {issueType === 'SUBTASK' && (
+                <div className='space-y-2'>
+                  <Label requiredMarker>Parent Issue</Label>
+                  <Select
+                    value={parentTaskId}
+                    onValueChange={setParentTaskId}
+                    disabled={!projectId}
+                  >
+                    <SelectTrigger className='h-9 w-full bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
+                      <SelectValue
+                        placeholder={
+                          projectId
+                            ? 'Select parent Epic, Story, Task, or Bug...'
+                            : 'Select a project first...'
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
+                      {availableParentTasks.map((pt: any) => (
+                        <SelectItem key={pt._id} value={pt._id}>
+                          <span className='flex items-center gap-2'>
+                            <IssueTypeBadge
+                              type={pt.issueType}
+                              taskKey={pt.taskKey}
+                            />
+                            <span>{pt.title}</span>
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
 
               <div className='space-y-2'>
                 <Label>Description</Label>
@@ -258,11 +329,11 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
                 />
               </div>
 
-              <div className='grid gap-4 sm:grid-cols-3'>
-                <div className='space-y-2'>
+              <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+                <div className='min-w-0 space-y-2'>
                   <Label>Priority</Label>
                   <Select value={priority} onValueChange={setPriority}>
-                    <SelectTrigger className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
+                    <SelectTrigger className='h-9 w-full bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
@@ -274,25 +345,64 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
                   </Select>
                 </div>
 
-                <div className='space-y-2'>
-                  <Label>Status</Label>
-                  <Select value={status} onValueChange={setStatus}>
-                    <SelectTrigger className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
-                      <SelectValue />
+                <div className='min-w-0 space-y-2'>
+                  <Label>Issue Type</Label>
+                  <Select value={issueType} onValueChange={setIssueType}>
+                    <SelectTrigger className='h-9 w-full bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
+                      <SelectValue>
+                        <IssueTypeBadge type={issueType} showLabel />
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
-                      <SelectItem value='PENDING'>Pending</SelectItem>
-                      <SelectItem value='IN_PROGRESS'>In Progress</SelectItem>
-                      <SelectItem value='COMPLETED'>Completed</SelectItem>
+                      <SelectItem value='TASK'>
+                        <IssueTypeBadge type='TASK' showLabel />
+                      </SelectItem>
+                      <SelectItem value='BUG'>
+                        <IssueTypeBadge type='BUG' showLabel />
+                      </SelectItem>
+                      <SelectItem value='STORY'>
+                        <IssueTypeBadge type='STORY' showLabel />
+                      </SelectItem>
+                      <SelectItem value='EPIC'>
+                        <IssueTypeBadge type='EPIC' showLabel />
+                      </SelectItem>
+                      <SelectItem value='SUBTASK'>
+                        <IssueTypeBadge type='SUBTASK' showLabel />
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
-                <div className='space-y-2'>
+                <div className='min-w-0 space-y-2'>
+                  <Label>Status</Label>
+                  <Select value={status} onValueChange={setStatus}>
+                    <SelectTrigger className='h-9 w-full bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
+                      <SelectValue>
+                        <StatusBadge status={status} />
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'>
+                      <SelectItem value='TODO'>
+                        <StatusBadge status='TODO' />
+                      </SelectItem>
+                      <SelectItem value='IN_PROGRESS'>
+                        <StatusBadge status='IN_PROGRESS' />
+                      </SelectItem>
+                      <SelectItem value='IN_REVIEW'>
+                        <StatusBadge status='IN_REVIEW' />
+                      </SelectItem>
+                      <SelectItem value='DONE'>
+                        <StatusBadge status='DONE' />
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className='min-w-0 space-y-2'>
                   <Label>Due Date</Label>
                   <Input
                     type='date'
-                    className='bg-white text-slate-950 dark:bg-white dark:text-slate-950'
+                    className='h-9 w-full bg-white text-slate-950 dark:bg-white dark:text-slate-950'
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
                   />
@@ -329,7 +439,9 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
               {!taskId && (
                 <div className='space-y-2 rounded-md border border-slate-200 bg-white p-3 dark:border-slate-200 dark:bg-white'>
                   <div className='flex items-center justify-between gap-3'>
-                    <Label className='text-sm'>Task Attachments (PDF/Image, max 5 MB)</Label>
+                    <Label className='text-sm'>
+                      Task Attachments (PDF/Image, max 5 MB)
+                    </Label>
                     <input
                       ref={attachmentInputRef}
                       type='file'
@@ -350,7 +462,9 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
                   </div>
 
                   {attachmentFiles.length === 0 ? (
-                    <p className='text-xs text-slate-500'>No task attachments selected.</p>
+                    <p className='text-xs text-slate-500'>
+                      No task attachments selected.
+                    </p>
                   ) : (
                     <div className='space-y-2'>
                       {attachmentFiles.map((file, index) => (
@@ -358,7 +472,9 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
                           key={`${file.name}-${file.lastModified}-${index}`}
                           className='flex items-center justify-between rounded border border-slate-200 px-2.5 py-1.5 text-xs'
                         >
-                          <span className='truncate font-medium'>{file.name}</span>
+                          <span className='truncate font-medium'>
+                            {file.name}
+                          </span>
                           <div className='flex gap-1'>
                             <Button
                               type='button'
@@ -380,7 +496,9 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
                                   setAttachmentPreview(null)
                                 }
                                 setAttachmentFiles((prev) =>
-                                  prev.filter((_, fileIndex) => fileIndex !== index)
+                                  prev.filter(
+                                    (_, fileIndex) => fileIndex !== index
+                                  )
                                 )
                               }}
                             >
@@ -425,7 +543,9 @@ export function CreateTaskPage({ taskId }: { taskId?: string }) {
       >
         <DialogContent className='sm:max-w-3xl'>
           <DialogHeader>
-            <DialogTitle className='truncate'>{attachmentPreview?.name}</DialogTitle>
+            <DialogTitle className='truncate'>
+              {attachmentPreview?.name}
+            </DialogTitle>
           </DialogHeader>
           {attachmentPreview?.isPdf ? (
             <iframe

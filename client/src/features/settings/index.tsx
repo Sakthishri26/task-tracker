@@ -1,73 +1,25 @@
-import { useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Outlet } from '@tanstack/react-router'
-import { Palette, UserCog } from 'lucide-react'
-import { toast } from 'sonner'
-import { useAuthStore, type AuthUser } from '@/stores/auth-store'
-import { api } from '@/lib/api'
-import { Separator } from '@/components/ui/separator'
+import { Outlet, useRouterState } from '@tanstack/react-router'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { ThemeSwitch } from '@/components/theme-switch'
-import { SidebarNav } from './components/sidebar-nav'
-
-const sidebarNavItems = [
-  {
-    title: 'Profile',
-    href: '/settings',
-    icon: <UserCog size={18} />,
-  },
-  {
-    title: 'Appearance',
-    href: '/settings/appearance',
-    icon: <Palette size={18} />,
-  },
-]
 
 export function Settings() {
-  const setUser = useAuthStore((state) => state.auth.setUser)
-  const { data: user, error } = useQuery({
-    queryKey: ['settings-user'],
-    queryFn: async () =>
-      (await api.get<{ user: AuthUser }>('/auth/me')).data.user,
+  const isAppearancePage = useRouterState({
+    select: ({ location }) => location.pathname.includes('/appearance'),
   })
-
-  useEffect(() => {
-    if (user) setUser(user)
-  }, [setUser, user])
-
-  useEffect(() => {
-    if (error) toast.error('Could not load your saved settings.')
-  }, [error])
 
   return (
     <>
       <Header fixed>
-        <div className='ms-auto flex items-center gap-3'>
+        <div className='ms-auto flex items-center space-x-4'>
           <ThemeSwitch />
           <ProfileDropdown />
         </div>
       </Header>
 
-      <Main fixed>
-        <div className='space-y-0.5'>
-          <h1 className='text-2xl font-bold tracking-tight md:text-3xl'>
-            Settings
-          </h1>
-          <p className='text-muted-foreground'>
-            Manage your account settings and appearance preferences.
-          </p>
-        </div>
-        <Separator className='my-4 lg:my-6' />
-        <div className='flex flex-1 flex-col space-y-2 overflow-hidden md:space-y-2 lg:flex-row lg:space-y-0 lg:space-x-12'>
-          <aside className='top-0 lg:sticky lg:w-1/5'>
-            <SidebarNav items={sidebarNavItems} />
-          </aside>
-          <div className='flex w-full overflow-y-hidden p-1'>
-            <Outlet />
-          </div>
-        </div>
+      <Main fixed={!isAppearancePage} className={isAppearancePage ? '' : '!p-0'}>
+        <Outlet />
       </Main>
     </>
   )

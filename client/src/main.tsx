@@ -17,6 +17,10 @@ import { ThemeProvider } from './context/theme-provider'
 import { routeTree } from './routeTree.gen'
 // Styles
 import './styles/index.css'
+import { applyColorTheme, getSavedColorTheme } from './lib/color-theme'
+
+applyColorTheme(getSavedColorTheme())
+
 
 const queryClient = new QueryClient({
   defaultOptions: {

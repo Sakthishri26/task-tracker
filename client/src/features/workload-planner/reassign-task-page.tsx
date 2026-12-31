@@ -67,11 +67,12 @@ export function ReassignTaskPage({ taskId }: { taskId: string }) {
       </Header>
 
       <Main>
-        <Button variant='outline' size='sm' className='mb-4' asChild>
-          <Link to='/workload-planner'>
-            <ArrowLeft className='mr-2 h-4 w-4' /> Back to Workload Planner
-          </Link>
-        </Button>
+        <Button asChild size='sm' className='mb-4'>
+  <Link to='/workload-planner'>
+    <ArrowLeft className='mr-2 h-4 w-4' /> Back to Workload Planner
+  </Link>
+</Button>
+
 
         <div className='mx-auto w-full max-w-2xl'>
           <Card>

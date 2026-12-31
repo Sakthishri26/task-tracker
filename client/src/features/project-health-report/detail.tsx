@@ -70,11 +70,12 @@ export function ProjectHealthDetail({ projectId }: { projectId: string }) {
 
       <Main className='space-y-6'>
         <div className='flex flex-wrap items-center justify-between gap-3'>
-          <Button variant='outline' size='sm' asChild>
-            <Link to='/project-health-report'>
-              <ArrowLeft className='mr-2 h-4 w-4' /> Back to Health Report
-            </Link>
-          </Button>
+          <Button asChild size='sm' className='mb-4'>
+  <Link to='/project-health-report'>
+    <ArrowLeft className='mr-2 h-4 w-4' /> Back to Project Health Report
+  </Link>
+</Button>
+
           <Button
   disabled={!row || isLoading || isDownloading}
   onClick={exportSinglePdf}

@@ -10,12 +10,13 @@ const transporter = nodemailer.createTransport({
   },
 });
 
+
 // 1. Welcome Email (Already working)
 const sendWelcomeEmail = async (email, name, plainPassword) => {
   await transporter.sendMail({
     from: '"Shadon Admin" <noreply@shadon.local>',
     to: email,
-    subject: 'Welcome to Shadon – Your Account Details',
+    subject: `${keyLabel}Welcome to Shadon – Your Account Details`,
     html: `
       <h2>Welcome, ${name}!</h2>
       <p>An admin has created an account for you. Here are your login credentials:</p>
@@ -28,12 +29,15 @@ const sendWelcomeEmail = async (email, name, plainPassword) => {
   });
 };
 
+
+
 // 2. New Task Assigned Email
 const sendTaskAssignedEmail = async (email, name, task) => {
+  const keyLabel = task.taskKey ? `[${task.taskKey}] ` : '';
   await transporter.sendMail({
     from: '"Shadon Admin" <noreply@shadon.local>',
     to: email,
-    subject: `New Task Assigned: ${task.title}`,
+    subject: `${keyLabel}New Task Assigned: ${task.title}`,
     html: `
       <h3>Hi ${name},</h3>
       <p>You have been assigned a new abc task:</p>
@@ -49,10 +53,11 @@ const sendTaskAssignedEmail = async (email, name, task) => {
 
 // 3. Task Updated Email
 const sendTaskUpdatedEmail = async (email, name, task) => {
+  const keyLabel = task.taskKey ? `[${task.taskKey}] ` : '';
   await transporter.sendMail({
     from: '"Shadon Admin" <noreply@shadon.local>',
     to: email,
-    subject: `Task Updated: ${task.title}`,
+    subject: `${keyLabel}Task Updated: ${task.title}`,
     html: `
       <h3>Hi ${name},</h3>
       <p>A task assigned to you has been updated:</p>
@@ -84,10 +89,29 @@ const sendForgotPasswordEmail = async (email, name, resetToken) => {
   });
 };
 
+const sendMentionEmail = async (toUser, actor, task, commentText) => {
+  if (!toUser?.email) return;
+
+  const keyPrefix = task?.taskKey ? `[${task.taskKey}] ` : '';
+
+  await transporter.sendMail({
+    from: process.env.MAIL_FROM || '"Task Tracker" <noreply@tasktracker.com>',
+    to: toUser.email,
+    subject: `${keyPrefix}${actor.name} mentioned you on ${task.title}`,
+    html: `
+      <p>Hi ${toUser.name},</p>
+      <p><strong>${actor.name}</strong> mentioned you in a comment on <strong>${keyPrefix}${task.title}</strong>:</p>
+      <blockquote style="border-left: 3px solid #1868DB; padding-left: 10px; color: #44546F;">
+        ${commentText}
+      </blockquote>
+    `,
+  });
+};
 
 module.exports = {
   sendWelcomeEmail,
   sendTaskAssignedEmail,
   sendTaskUpdatedEmail,
+  sendMentionEmail,
   sendForgotPasswordEmail,
 };

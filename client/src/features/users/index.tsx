@@ -1,12 +1,19 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { UserPlus, Pencil, Ban, CheckCircle2 } from 'lucide-react'
+import { Ban, CheckCircle2, Pencil, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   Table,
   TableBody,
@@ -15,20 +22,25 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Header } from '@/components/layout/header'
-import { Main } from '@/components/layout/main'
-import { ProfileDropdown } from '@/components/profile-dropdown'
-import { ThemeSwitch } from '@/components/theme-switch'
 import {
   FixedTablePagination,
   getPageItems,
   TABLE_PAGE_SIZE,
 } from '@/components/data-table'
+import { Header } from '@/components/layout/header'
+import { Main } from '@/components/layout/main'
+import { ProfileDropdown } from '@/components/profile-dropdown'
+import { SearchFilterBar } from '@/components/search-filter-bar'
+import { ThemeSwitch } from '@/components/theme-switch'
 
 export function Users() {
   const queryClient = useQueryClient()
   const { auth } = useAuthStore()
   const [page, setPage] = useState(1)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [designationFilter, setDesignationFilter] = useState('ALL')
 
   const { data: users = [], isLoading } = useQuery<any[]>({
     queryKey: ['users'],
@@ -39,9 +51,6 @@ export function Users() {
     queryKey: ['designations'],
     queryFn: async () => (await api.get('/designations')).data,
   })
-  const totalPages = Math.ceil(users.length / TABLE_PAGE_SIZE)
-  const currentPage = Math.min(page, Math.max(totalPages, 1))
-  const paginatedUsers = getPageItems(users, currentPage)
 
   const getDesignationName = (designation: any) => {
     const designationId =
@@ -54,6 +63,36 @@ export function Users() {
       '—'
     )
   }
+
+  const getDesignationId = (designation: any) =>
+    typeof designation === 'string'
+      ? designation
+      : designation?._id || designation?.id || ''
+
+  const filteredUsers = users.filter((u: any) => {
+    if (roleFilter !== 'ALL' && u.role !== roleFilter) return false
+    if (statusFilter === 'ACTIVE' && !u.isActive) return false
+    if (statusFilter === 'DISABLED' && u.isActive) return false
+    if (
+      designationFilter !== 'ALL' &&
+      getDesignationId(u.designation) !== designationFilter
+    )
+      return false
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase()
+      const matchName = (u.name || '').toLowerCase().includes(q)
+      const matchEmail = (u.email || '').toLowerCase().includes(q)
+      const matchDesig = getDesignationName(u.designation)
+        .toLowerCase()
+        .includes(q)
+      if (!matchName && !matchEmail && !matchDesig) return false
+    }
+    return true
+  })
+
+  const totalPages = Math.ceil(filteredUsers.length / TABLE_PAGE_SIZE)
+  const currentPage = Math.min(page, Math.max(totalPages, 1))
+  const paginatedUsers = getPageItems(filteredUsers, currentPage)
 
   const toggleStatusMutation = useMutation({
     mutationFn: async (user: any) =>
@@ -80,9 +119,7 @@ export function Users() {
         <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
           <div>
             <h2 className='text-2xl font-bold tracking-tight'>User List</h2>
-            <p className='text-muted-foreground'>
-              Manage employees, designations, roles, and account access.
-            </p>
+          
           </div>
           <Button asChild>
             <Link to='/users/new'>
@@ -90,6 +127,83 @@ export function Users() {
             </Link>
           </Button>
         </div>
+
+        <SearchFilterBar
+          searchQuery={searchQuery}
+          onSearchChange={(val) => {
+            setSearchQuery(val)
+            setPage(1)
+          }}
+          placeholder='Search by name, email, or designation...'
+          hasActiveFilters={
+            !!searchQuery ||
+            roleFilter !== 'ALL' ||
+            statusFilter !== 'ALL' ||
+            designationFilter !== 'ALL'
+          }
+          onReset={() => {
+            setSearchQuery('')
+            setRoleFilter('ALL')
+            setStatusFilter('ALL')
+            setDesignationFilter('ALL')
+            setPage(1)
+          }}
+        >
+          <Select
+            value={roleFilter}
+            onValueChange={(v) => {
+              setRoleFilter(v)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger className='w-36 bg-card'>
+              <SelectValue placeholder='Role' />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='ALL'>All Roles</SelectItem>
+              <SelectItem value='ADMIN'>Admin</SelectItem>
+              <SelectItem value='LEAD'>Lead</SelectItem>
+              <SelectItem value='MEMBER'>Member</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={statusFilter}
+            onValueChange={(v) => {
+              setStatusFilter(v)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger className='w-36 bg-card'>
+              <SelectValue placeholder='Status' />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='ALL'>All Statuses</SelectItem>
+              <SelectItem value='ACTIVE'>Active</SelectItem>
+              <SelectItem value='DISABLED'>Disabled</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={designationFilter}
+            onValueChange={(v) => {
+              setDesignationFilter(v)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger className='w-44 bg-card'>
+              <SelectValue placeholder='Designation' />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='ALL'>All Designations</SelectItem>
+              {designations.map((d: any) => (
+                <SelectItem key={d._id} value={d._id}>
+                  {d.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SearchFilterBar>
 
         <div className='overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm'>
           <Table>
@@ -111,7 +225,7 @@ export function Users() {
                     Loading...
                   </TableCell>
                 </TableRow>
-              ) : users.length === 0 ? (
+              ) : filteredUsers.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className='h-24 text-center'>
                     No users found.
@@ -177,7 +291,7 @@ export function Users() {
         </div>
         <FixedTablePagination
           page={currentPage}
-          totalItems={users.length}
+          totalItems={filteredUsers.length}
           onPageChange={setPage}
           disabled={isLoading}
         />

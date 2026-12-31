@@ -17,8 +17,10 @@ type TeamSwitcherProps = {
 
 export function TeamSwitcher({ teams }: TeamSwitcherProps) {
   const activeTeam = teams[0]
-  const { isMobile, setOpen, setOpenMobile } = useSidebar()
+  const { isMobile, setOpen, setOpenMobile, state } = useSidebar()
   if (!activeTeam) return null
+
+  const isCollapsed = state === 'collapsed' && !isMobile
 
   return (
     <SidebarMenu>
@@ -38,13 +40,26 @@ export function TeamSwitcher({ teams }: TeamSwitcherProps) {
               }
             }}
           >
-            <div className='bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg'>
-              <activeTeam.logo className='size-4' />
-            </div>
-            <div className='grid flex-1 text-start text-sm leading-tight'>
-              <span className='truncate font-semibold'>{activeTeam.name}</span>
-              <span className='truncate text-xs'>{activeTeam.plan}</span>
-            </div>
+            {isCollapsed ? (
+              <img
+                src='/app-icon.svg'
+                alt='Task Tracker'
+                className='size-8 shrink-0 rounded-lg object-contain'
+              />
+            ) : (
+              <div className='flex items-center py-1'>
+                <img
+                  src='/lockup-color.svg'
+                  alt='Task Tracker'
+                  className='h-7 w-auto object-contain dark:hidden'
+                />
+                <img
+                  src='/lockup-white.png'
+                  alt='Task Tracker'
+                  className='hidden h-7 w-auto object-contain dark:block'
+                />
+              </div>
+            )}
           </Link>
         </SidebarMenuButton>
       </SidebarMenuItem>

@@ -6,6 +6,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   Table,
   TableBody,
   TableCell,
@@ -16,6 +23,7 @@ import {
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
+import { SearchFilterBar } from '@/components/search-filter-bar'
 import { ThemeSwitch } from '@/components/theme-switch'
 
 const PAGE_SIZE = 10
@@ -39,6 +47,10 @@ type ActivityResponse = {
 
 export function ActivityPage() {
   const [page, setPage] = useState(1)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [actionFilter, setActionFilter] = useState('ALL')
+  const [projectFilter, setProjectFilter] = useState('ALL')
+
   const { data, isLoading, isError } = useQuery<ActivityResponse>({
     queryKey: ['activity', page],
     queryFn: async () =>
@@ -49,9 +61,43 @@ export function ActivityPage() {
       ).data,
   })
 
+  const { data: projects = [] } = useQuery<any[]>({
+    queryKey: ['projects'],
+    queryFn: async () => (await api.get('/projects')).data,
+  })
+
   const total = data?.total ?? 0
   const totalPages = data?.totalPages ?? 0
   const activities = data?.activities ?? []
+
+  const filteredActivities = activities.filter((activity) => {
+    if (
+      actionFilter !== 'ALL' &&
+      !(activity.action || '').toUpperCase().includes(actionFilter)
+    )
+      return false
+    if (
+      projectFilter !== 'ALL' &&
+      (activity.project?.code || '') !== projectFilter
+    )
+      return false
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase()
+      const matchActor = (activity.actor?.name || '').toLowerCase().includes(q)
+      const matchDetails = (activity.details || '').toLowerCase().includes(q)
+      const matchAction = (activity.action || '')
+        .replace(/_/g, ' ')
+        .toLowerCase()
+        .includes(q)
+      const matchProject = (activity.project?.code || '')
+        .toLowerCase()
+        .includes(q)
+      if (!matchActor && !matchDetails && !matchAction && !matchProject)
+        return false
+    }
+    return true
+  })
+
   const firstItem = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
   const lastItem = Math.min(page * PAGE_SIZE, total)
 
@@ -69,10 +115,50 @@ export function ActivityPage() {
           <h1 className='text-2xl font-semibold tracking-tight sm:text-3xl'>
             Activity
           </h1>
-          <p className='mt-1 text-sm text-muted-foreground'>
-            Recent activity across your projects.
-          </p>
+        
         </div>
+
+        <SearchFilterBar
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          placeholder='Search by user, activity, details, or project...'
+          hasActiveFilters={
+            !!searchQuery || actionFilter !== 'ALL' || projectFilter !== 'ALL'
+          }
+          onReset={() => {
+            setSearchQuery('')
+            setActionFilter('ALL')
+            setProjectFilter('ALL')
+          }}
+        >
+          <Select value={actionFilter} onValueChange={setActionFilter}>
+            <SelectTrigger className='w-44 bg-card'>
+              <SelectValue placeholder='Action Type' />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='ALL'>All Actions</SelectItem>
+              <SelectItem value='CREATE'>Created</SelectItem>
+              <SelectItem value='UPDATE'>Updated</SelectItem>
+              <SelectItem value='STATUS'>Status Changed</SelectItem>
+              <SelectItem value='COMMENT'>Commented</SelectItem>
+              <SelectItem value='DELETE'>Deleted</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={projectFilter} onValueChange={setProjectFilter}>
+            <SelectTrigger className='w-44 bg-card'>
+              <SelectValue placeholder='Project' />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='ALL'>All Projects</SelectItem>
+              {projects.map((p: any) => (
+                <SelectItem key={p._id} value={p.code}>
+                  [{p.code}] {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SearchFilterBar>
 
         <Card className='gap-0 rounded-2xl border-border/70 bg-card shadow-sm'>
           <CardHeader>
@@ -108,7 +194,7 @@ export function ActivityPage() {
                       Failed to load activity. Please try again.
                     </TableCell>
                   </TableRow>
-                ) : activities.length === 0 ? (
+                ) : filteredActivities.length === 0 ? (
                   <TableRow>
                     <TableCell
                       colSpan={5}
@@ -118,7 +204,7 @@ export function ActivityPage() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  activities.map((activity, index) => (
+                  filteredActivities.map((activity, index) => (
                     <TableRow key={activity._id}>
                       <TableCell className='text-muted-foreground'>
                         {(page - 1) * PAGE_SIZE + index + 1}

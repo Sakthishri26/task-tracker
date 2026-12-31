@@ -115,9 +115,7 @@ export function Roles() {
           <h2 className='text-2xl font-bold tracking-tight'>
             Roles and permissions
           </h2>
-          <p className='text-sm text-muted-foreground'>
-            Tick a box to give a role that permission. It is saved immediately.
-          </p>
+         
         </div>
 
         <div className='flex flex-wrap items-end gap-4'>

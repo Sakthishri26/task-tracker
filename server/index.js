@@ -3,6 +3,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
+const Project = require('./models/Project');
 const User = require('./models/User');
 const Task = require('./models/Task');
 
@@ -51,11 +52,71 @@ const migrateTaskStatuses = async () => {
   await Task.updateMany({ status: 'COMPLETED' }, { $set: { status: 'DONE' } });
 };
 
+const backfillIssueKeysAndTypes = async () => {
+  await Task.updateMany(
+    {
+      $or: [
+        { issueType: { $exists: false } },
+        { issueType: null },
+        { issueType: '' },
+      ],
+    },
+    { $set: { issueType: 'TASK' } }
+  );
+
+  const projects = await Project.find({});
+  for (const project of projects) {
+    const existingTasks = await Task.find({ project: project._id }).sort({
+      createdAt: 1,
+    });
+    let counter = project.taskCounter || 0;
+    let changed = false;
+
+    for (const t of existingTasks) {
+      let taskChanged = false;
+
+      if (!t.issueType) {
+        t.issueType = 'TASK';
+        taskChanged = true;
+      }
+
+      if (!t.taskKey) {
+        counter += 1;
+        t.taskKey = `${project.code}-${counter}`;
+        taskChanged = true;
+        changed = true;
+      } else {
+        const num = parseInt(t.taskKey.split('-').pop(), 10);
+        if (!isNaN(num) && num > counter) {
+          counter = num;
+          changed = true;
+        }
+      }
+
+      if (taskChanged) {
+        await Task.updateOne(
+          { _id: t._id },
+          { $set: { taskKey: t.taskKey, issueType: t.issueType } }
+        );
+      }
+    }
+
+    if (changed || project.taskCounter !== counter) {
+      await Project.updateOne(
+        { _id: project._id },
+        { $set: { taskCounter: counter } }
+      );
+    }
+  }
+  console.log('Backfilled issue keys and types for existing tasks');
+};
+
 mongoose
   .connect(process.env.MONGO_URI)
   .then(async () => {
     console.log('MongoDB connected');
     await migrateTaskStatuses();
+    await backfillIssueKeysAndTypes();
     await seedInitialAdmin();
     app.listen(process.env.PORT || 5000, () =>
       console.log(`Server running on port ${process.env.PORT || 5000}`)

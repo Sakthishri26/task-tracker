@@ -4,6 +4,34 @@
 
 @custom-variant dark (&:is(.dark *));
 
+:root {
+  --background: #f7f8fa;
+  --foreground: #44546f;
+  --card: #ffffff;
+  --card-foreground: #172b4d;
+  --popover: #ffffff;
+  --popover-foreground: #172b4d;
+  --primary: #1868db;
+  --primary-foreground: #ffffff;
+  --secondary: #e9f2ff;
+  --secondary-foreground: #0c66e4;
+  --muted: #f7f8fa;
+  --muted-foreground: #44546f;
+  --accent: #e9f2ff;
+  --accent-foreground: #0c66e4;
+  --border: #dfe1e6;
+  --input: #dfe1e6;
+  --ring: #0c66e4;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #44546f;
+  --sidebar-primary: #1868db;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e9f2ff;
+  --sidebar-accent-foreground: #0c66e4;
+  --sidebar-border: #dfe1e6;
+  --sidebar-ring: #0c66e4;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -14,7 +42,19 @@
     @apply overflow-x-hidden;
   }
   body {
-    @apply min-h-svh w-full bg-background text-foreground has-[div[data-variant='inset']]:bg-sidebar;
+    @apply min-h-svh w-full bg-background text-foreground;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: #172b4d;
+  }
+  .dark h1,
+  .dark h2,
+  .dark h3,
+  .dark h4 {
+    color: var(--foreground);
   }
 
   /* Override Radix scroll locking for sticky headers */

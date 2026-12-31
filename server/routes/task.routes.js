@@ -79,6 +79,7 @@ router.get('/', protect, async (req, res) => {
     const tasks = await Task.find(filter)
       .populate('project', 'name code lead')
       .populate('assignee', 'name email')
+      .populate('parentTask', 'taskKey title issueType status')
       .populate('createdBy', 'name')
       .sort({ position: 1, createdAt: 1 });
 
@@ -240,6 +241,13 @@ router.post('/import-excel', protect, excelUpload.single('file'), async (req, re
 
     const existing = await Task.find({ project: { $in: projects.map((p) => p._id) } }).lean();
     const existingKeys = new Set(existing.map((t) => `${t.project}::${t.title.trim().toLowerCase()}`));
+    
+    const updatedProj = await Project.findByIdAndUpdate(
+     project._id,
+     { $inc: { taskCounter: 1 } },
+     { new: true }
+    );
+    const taskKey = `${updatedProj.code}-${updatedProj.taskCounter}`;
 
     const validTasks = [];
     const failedRows = [];
@@ -300,6 +308,8 @@ router.post('/import-excel', protect, excelUpload.single('file'), async (req, re
           createdBy: req.user._id,
           priority: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(priority) ? priority : 'MEDIUM',
           status: 'PENDING',
+          taskKey,
+          issueType: 'TASK',
           dueDate: parsedDate,
           ...(parsedCreateDate ? { createdAt: parsedCreateDate } : {}),
         });
@@ -326,8 +336,9 @@ router.get('/:id', protect, async (req, res) => {
           { path: 'members', select: 'name email isActive' },
         ],
       })
+       .populate('project', 'name code lead members')
       .populate('assignee', 'name email')
-      .populate('createdBy', 'name');
+      .populate('parentTask', 'taskKey title issueType status');
 
 
     if (!task) return res.status(404).json({ message: 'Task not found' });
@@ -339,8 +350,13 @@ router.get('/:id', protect, async (req, res) => {
     const history = await ActivityLog.find({ task: task._id })
       .populate('actor', 'name')
       .sort({ createdAt: -1 });
+    const subtasks = await Task.find({ parentTask: req.params.id })
+      .select('taskKey title issueType status priority assignee dueDate')
+      .populate('assignee', 'name email')
+      .sort({ createdAt: 1 });
 
-    res.json({ task, comments, history });
+
+    res.json({ task, comments, history, subtasks });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -382,11 +398,20 @@ router.post('/', protect, async (req, res) => {
     }
 
     const lastTodo = await Task.findOne({ status: 'TODO' })
-     .sort({ position: -1 })
-     .select('position')
-     .lean();
+      .sort({ position: -1 })
+      .select('position')
+      .lean();
     let nextPosition = (lastTodo?.position ?? -1) + 1;
 
+    const updatedProject = await Project.findByIdAndUpdate(
+      project._id,
+      { $inc: { taskCounter: 1 } },
+      { new: true }
+    );
+    const taskKey = `${updatedProject.code}-${updatedProject.taskCounter}`;
+    const issueType = ['EPIC', 'STORY', 'TASK', 'BUG', 'SUBTASK'].includes(req.body.issueType)
+      ? req.body.issueType
+      : 'TASK';
 
     const createdTasks = [];
     for (const memberId of [...new Set(assigneeList.map(String))]) {
@@ -400,7 +425,12 @@ router.post('/', protect, async (req, res) => {
         dueDate,
         status: 'TODO',
         position: nextPosition++,
-        createdBy: req.user._id,
+        taskKey,
+        issueType,
+        parentTask:
+          issueType === 'SUBTASK' && req.body.parentTaskId
+            ? req.body.parentTaskId
+            : null,
       });
 
       await ActivityLog.create({
@@ -424,6 +454,7 @@ router.post('/', protect, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
+
 
 // Update task details (Admin or owning Project Lead only)
 router.patch('/:id', protect, async (req, res) => {
@@ -456,7 +487,6 @@ router.patch('/:id', protect, async (req, res) => {
         return res.status(400).json({ message: 'Invalid status value' });
       }
 
-      // Only move to bottom if status actually changed
       if (task.status !== req.body.status) {
         const lastInTarget = await Task.findOne({
           status: req.body.status,
@@ -502,6 +532,22 @@ router.patch('/:id', protect, async (req, res) => {
       if (req.body.title !== undefined) task.title = req.body.title;
       if (req.body.description !== undefined) task.description = req.body.description;
       if (req.body.priority !== undefined) task.priority = req.body.priority;
+      if (
+        req.body.issueType &&
+        ['EPIC', 'STORY', 'TASK', 'BUG', 'SUBTASK'].includes(req.body.issueType)
+      ) {
+        task.issueType = req.body.issueType;
+      }
+      if (task.issueType !== 'SUBTASK') {
+        task.parentTask = null;
+      } else if (req.body.parentTaskId !== undefined) {
+        if (req.body.parentTaskId === req.params.id) {
+          return res
+            .status(400)
+            .json({ message: 'A task cannot be its own parent' });
+        }
+        task.parentTask = req.body.parentTaskId || null;
+      }
       if (req.body.dueDate !== undefined) task.dueDate = req.body.dueDate;
       if (req.body.projectId !== undefined) task.project = req.body.projectId;
       if (req.body.assigneeIds !== undefined) task.assignee = req.body.assigneeIds;
@@ -510,13 +556,17 @@ router.patch('/:id', protect, async (req, res) => {
     await task.save();
     const updated = await Task.findById(task._id)
       .populate('project', 'name code lead')
-      .populate('assignee', 'name email');
+      .populate('assignee', 'name email')
+      .populate('createdBy', 'name email')
+      .populate('parentTask', 'taskKey title issueType status');
 
     res.json(updated);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
+
+
 
 
 
@@ -583,6 +633,39 @@ router.post('/:id/comments', protect, async (req, res) => {
       message: req.body.message.trim(),
     });
 
+    // Notify any @mentioned project members by email
+const taskWithMembers = await Task.findById(req.params.id).populate({
+  path: 'project',
+  select: 'name code lead members',
+  populate: [
+    { path: 'lead', select: 'name email' },
+    { path: 'members', select: 'name email' },
+  ],
+});
+
+if (taskWithMembers?.project) {
+  const candidateUsers = [
+    taskWithMembers.project.lead,
+    ...(taskWithMembers.project.members || []),
+  ].filter(Boolean);
+
+  const mentionedUsers = candidateUsers.filter(
+    (u) =>
+      u._id.toString() !== req.user._id.toString() &&
+      message.toLowerCase().includes(`@${u.name.toLowerCase()}`)
+  );
+
+  // Send mention email if your email helper is imported
+  for (const mentioned of mentionedUsers) {
+    try {
+      await sendMentionEmail?.(mentioned, req.user, taskWithMembers, message);
+    } catch (e) {
+      console.error('Mention email failed:', e.message);
+    }
+  }
+}
+
+
     await ActivityLog.create({
       project: task.project,
       task: task._id,
@@ -597,6 +680,67 @@ router.post('/:id/comments', protect, async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 });
+
+// PATCH /api/tasks/:id/comments/:commentId (Edit own comment only)
+router.patch('/:id/comments/:commentId', protect, async (req, res) => {
+  try {
+    const comment = await TaskComment.findOne({
+      _id: req.params.commentId,
+      task: req.params.id,
+    });
+    if (!comment) {
+      return res.status(404).json({ message: 'Comment not found' });
+    }
+
+    if (comment.user.toString() !== req.user._id.toString()) {
+      return res
+        .status(403)
+        .json({ message: 'You can only edit your own comments' });
+    }
+
+    const message = (req.body.message || '').trim();
+    if (!message) {
+      return res.status(400).json({ message: 'Comment message is required' });
+    }
+
+    comment.message = message;
+    comment.isEdited = true;
+    await comment.save();
+
+    const populated = await TaskComment.findById(comment._id).populate(
+      'user',
+      'name email'
+    );
+    res.json(populated);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// DELETE /api/tasks/:id/comments/:commentId (Delete own comment only)
+router.delete('/:id/comments/:commentId', protect, async (req, res) => {
+  try {
+    const comment = await TaskComment.findOne({
+      _id: req.params.commentId,
+      task: req.params.id,
+    });
+    if (!comment) {
+      return res.status(404).json({ message: 'Comment not found' });
+    }
+
+    if (comment.user.toString() !== req.user._id.toString()) {
+      return res
+        .status(403)
+        .json({ message: 'You can only delete your own comments' });
+    }
+
+    await comment.deleteOne();
+    res.json({ message: 'Comment deleted' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 
 // 6. POST /api/tasks/:id/files (Upload PDF/image <= 5 MB)
 router.post('/:id/files', protect, upload.single('file'), async (req, res) => {

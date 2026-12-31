@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { Eye, LayoutGrid, List, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
 import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -33,6 +34,8 @@ import {
   getPageItems,
   TABLE_PAGE_SIZE,
 } from '@/components/data-table'
+import { StatusBadge } from './components/status-badge'
+import { IssueTypeBadge } from './components/issue-type-badge'
 import { TaskBoard } from './components/task-board'
 import { TaskImportExport } from './components/task-import-export'
 import {
@@ -43,18 +46,9 @@ import {
   isTaskAssignedTo,
 } from './task-assignees'
 
-const STATUS_LABELS: Record<string, string> = {
-  TODO: 'To Do',
-  IN_PROGRESS: 'In Progress',
-  IN_REVIEW: 'In Review',
-  DONE: 'Done',
-}
-
 export function Tasks() {
   const navigate = useNavigate()
-  const initialView = 'board'
-  const [viewMode, setViewMode] = useState<'list' | 'board'>(initialView)
-
+  const [viewMode] = useState<'list' | 'board'>('board')
   const [selectedProjectId, setSelectedProjectId] = useState<string>('ALL')
   const queryClient = useQueryClient()
   const { auth } = useAuthStore()
@@ -62,7 +56,9 @@ export function Tasks() {
   const [leadTab, setLeadTab] = useState<'MY_TASKS' | 'TEAM_TASKS'>('MY_TASKS')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [priorityFilter, setPriorityFilter] = useState('ALL')
+  const [typeFilter, setTypeFilter] = useState('ALL')
   const [assigneeFilter, setAssigneeFilter] = useState('ALL')
+  const [searchQuery, setSearchQuery] = useState('')
   const [taskToDelete, setTaskToDelete] = useState<{
     _id: string
     title: string
@@ -124,11 +120,19 @@ export function Tasks() {
   const filteredTasks = roleScopedTasks.filter((t) => {
     if (statusFilter !== 'ALL' && t.status !== statusFilter) return false
     if (priorityFilter !== 'ALL' && t.priority !== priorityFilter) return false
+    if (typeFilter !== 'ALL' && (t.issueType || 'TASK') !== typeFilter)
+      return false
     if (
       assigneeFilter !== 'ALL' &&
       !isTaskAssignedTo(t.assignee, assigneeFilter)
     )
       return false
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase()
+      const matchesKey = (t.taskKey || '').toLowerCase().includes(q)
+      const matchesTitle = (t.title || '').toLowerCase().includes(q)
+      if (!matchesKey && !matchesTitle) return false
+    }
     return true
   })
 
@@ -154,13 +158,7 @@ export function Tasks() {
         <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
           <div>
             <h2 className='text-2xl font-bold tracking-tight'>Task Board</h2>
-            <p className='text-muted-foreground'>
-              {isAdmin
-                ? 'All tasks across every project and team member.'
-                : isLead
-                  ? 'Switch between your personal tasks and your team’s assigned tasks.'
-                  : 'Your assigned tasks across all projects.'}
-            </p>
+          
           </div>
           <div className='flex flex-wrap items-center gap-2'>
             <TaskImportExport
@@ -178,7 +176,7 @@ export function Tasks() {
           </div>
         </div>
 
-        {/* Top Controls: Project Selector Dropdown + List | Board Switcher */}
+        {/* Top Controls: Project Selector Dropdown */}
         <div className='mb-4 flex flex-wrap items-center justify-between gap-3'>
           <div className='w-full sm:w-64'>
             <Select
@@ -200,26 +198,6 @@ export function Tasks() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          <div className='inline-flex items-center rounded-md border bg-card p-0.5'>
-            <Button
-              size='sm'
-              variant={viewMode === 'list' ? 'default' : 'ghost'}
-              onClick={() => setViewMode('list')}
-              className='hidden'
-            >
-              <List className='mr-1.5 h-4 w-4' />
-              List
-            </Button>
-            <Button
-              size='sm'
-              variant={viewMode === 'board' ? 'default' : 'ghost'}
-              onClick={() => setViewMode('board')}
-            >
-              <LayoutGrid className='mr-1.5 h-4 w-4' />
-              Board
-            </Button>
           </div>
         </div>
 
@@ -251,8 +229,41 @@ export function Tasks() {
           </Tabs>
         )}
 
-        {/* Filter Bar */}
+        {/* Filter Bar: Search by Key/Title, Issue Type, Priority, Assignee */}
         <div className='mb-4 flex flex-wrap gap-3'>
+          <div className='relative w-full sm:w-64'>
+            <Search className='pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-muted-foreground' />
+            <Input
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setPage(1)
+              }}
+              placeholder='Search by key (SHOP-1) or title...'
+              className='pl-8'
+            />
+          </div>
+
+          <Select
+            value={typeFilter}
+            onValueChange={(value) => {
+              setTypeFilter(value)
+              setPage(1)
+            }}
+          >
+            <SelectTrigger className='w-36'>
+              <SelectValue placeholder='Type' />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='ALL'>All Types</SelectItem>
+              <SelectItem value='TASK'>Task</SelectItem>
+              <SelectItem value='BUG'>Bug</SelectItem>
+              <SelectItem value='STORY'>Story</SelectItem>
+              <SelectItem value='EPIC'>Epic</SelectItem>
+              <SelectItem value='SUBTASK'>Subtask</SelectItem>
+            </SelectContent>
+          </Select>
+
           {viewMode === 'list' && (
             <Select
               value={statusFilter}
@@ -318,8 +329,8 @@ export function Tasks() {
           )}
         </div>
 
-        {/* View Switch: Board vs. Existing Task List */}
-                {viewMode === 'board' ? (
+        {/* View Switch: Board (Active) vs. Existing Task List (Preserved) */}
+        {viewMode === 'board' ? (
           <TaskBoard
             tasks={projectFilteredTasks}
             currentUser={auth.user}
@@ -330,11 +341,15 @@ export function Tasks() {
                 search: { view: 'board' },
               })
             }
+             onEditTask={(task) =>
+              navigate({
+                to: '/tasks/$taskId/edit',
+                params: { taskId: task._id },
+              })
+            }
           />
         ) : (
-
-          <div className='hidden'>
-
+          <>
             <div className='overflow-hidden rounded-2xl border border-border/70 bg-white shadow-sm dark:bg-card'>
               <Table>
                 <TableHeader>
@@ -384,13 +399,19 @@ export function Tasks() {
                         </TableCell>
                         <TableCell>
                           <div className='space-y-1'>
-                            <Link
-                              to='/tasks/$taskId'
-                              params={{ taskId: t._id }}
-                              className='font-medium hover:underline'
-                            >
-                              {t.title}
-                            </Link>
+                            <div className='flex items-center gap-2'>
+                              <IssueTypeBadge
+                                type={t.issueType}
+                                taskKey={t.taskKey}
+                              />
+                              <Link
+                                to='/tasks/$taskId'
+                                params={{ taskId: t._id }}
+                                className='font-medium hover:underline'
+                              >
+                                {t.title}
+                              </Link>
+                            </div>
                             <p className='text-sm text-muted-foreground'>
                               {t.description || 'No description.'}
                             </p>
@@ -412,13 +433,7 @@ export function Tasks() {
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <Badge
-                            variant={
-                              t.status === 'DONE' ? 'default' : 'outline'
-                            }
-                          >
-                            {STATUS_LABELS[t.status] || t.status}
-                          </Badge>
+                          <StatusBadge status={t.status} />
                         </TableCell>
                         <TableCell className='text-xs text-muted-foreground'>
                           {t.createdAt
@@ -486,11 +501,8 @@ export function Tasks() {
               onPageChange={setPage}
               disabled={isLoading}
             />
-          </div>
+          </>
         )}
-
-        
-        
 
         <ConfirmDialog
           open={!!taskToDelete}

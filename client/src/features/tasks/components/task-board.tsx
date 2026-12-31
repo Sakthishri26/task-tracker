@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Calendar, GripVertical, Lock } from 'lucide-react'
+import { Calendar, GripVertical, Lock, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
+import { IssueTypeBadge } from './issue-type-badge'
+import { StatusBadge } from './status-badge'
+
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE'
 
@@ -52,13 +55,16 @@ const PRIORITY_BADGE: Record<string, string> = {
   URGENT: 'bg-red-100 text-red-700 border-red-200',
 }
 
+
+
 interface TaskBoardProps {
   tasks: any[]
   currentUser: { id?: string; role?: string } | null
   onSelectTask: (task: any) => void
+  onEditTask?: (task: any) => void
 }
 
-export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) {
+export function TaskBoard({ tasks, currentUser, onSelectTask, onEditTask }: TaskBoardProps) {
   const queryClient = useQueryClient()
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null)
   const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null)
@@ -79,6 +85,13 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
         : []
 
     return assignees.some((u: any) => (u?._id || u) === currentUser.id)
+  }
+
+  const canEditTask = (task: any): boolean => {
+    if (!currentUser?.id) return false
+    if (currentUser.role === 'ADMIN') return true
+    const leadId = task.project?.lead?._id || task.project?.lead
+    return !!leadId && String(leadId) === String(currentUser.id)
   }
 
   const moveMutation = useMutation({
@@ -129,7 +142,8 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
           (t) => t.status === status && t._id !== taskId
         )
         const maxPos = targetCards.reduce(
-          (max, t) => Math.max(max, typeof t.position === 'number' ? t.position : 0),
+          (max, t) =>
+            Math.max(max, typeof t.position === 'number' ? t.position : 0),
           -1
         )
         const nextPosition = maxPos + 1
@@ -171,16 +185,21 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
       toast.error('You can only drag your own assigned tasks.')
       return
     }
+
+    const canEditTask = (task: any): boolean => {
+  if (!currentUser?.id) return false
+  if (currentUser.role === 'ADMIN') return true
+  const leadId = task.project?.lead?._id || task.project?.lead
+  return !!leadId && String(leadId) === String(currentUser.id)
+}
+
     // Disallow reordering within the same column or dropping onto same column
     if (task.status === targetStatus) return
 
     moveMutation.mutate({ taskId: task._id, status: targetStatus })
   }
 
-  const handleCardDrop = (
-    targetTaskId: string,
-    targetStatus: TaskStatus
-  ) => {
+  const handleCardDrop = (targetTaskId: string, targetStatus: TaskStatus) => {
     setDragOverCol(null)
     setDragOverTaskId(null)
     setDropAfterTask(false)
@@ -244,22 +263,21 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
               e.preventDefault()
               handleColumnDrop(col.id)
             }}
-            className={`flex h-[calc(100vh-15rem)] min-h-[480px] flex-col overflow-y-auto rounded-lg border border-t-4 ${col.accent} ${col.surface} p-3 transition-colors ${
-              isOver
-                ? 'ring-2 ring-primary/40'
-                : ''
-            }`}
-          >
-            <div
-              className={`sticky top-0 z-10 -mx-3 -mt-3 mb-3 flex items-center justify-between border-b px-4 py-3 ${col.header}`}
-            >
-              <h3 className='text-sm font-semibold'>{col.label}</h3>
-              <Badge variant='secondary' className='text-xs'>
-                {columnTasks.length}
-              </Badge>
-            </div>
+            className={`flex h-[calc(100vh-15rem)] min-h-[480px] flex-col overflow-hidden rounded-lg border border-t-4 ${col.accent} ${col.surface} transition-colors ${
+  isOver ? 'ring-2 ring-primary/40' : ''
+}`}
 
-            <div className='flex-1 space-y-2.5'>
+          >
+           <div
+  className={`flex shrink-0 items-center justify-between border-b px-4 py-3 ${col.header}`}
+>
+  <StatusBadge status={col.id} />
+  <Badge variant='secondary' className='text-xs'>
+    {columnTasks.length}
+  </Badge>
+</div>
+
+            <div className='flex-1 space-y-2.5 overflow-y-auto p-3'>
               {columnTasks.length === 0 ? (
                 <div className='flex h-28 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground'>
                   Drop card here
@@ -330,23 +348,47 @@ export function TaskBoard({ tasks, currentUser, onSelectTask }: TaskBoardProps) 
                           : ''
                       }`}
                     >
-                      <div className='mb-2 flex items-center justify-between gap-2'>
-                        <Badge
-                          variant='outline'
-                          className={`text-[10px] font-semibold ${
-                            PRIORITY_BADGE[task.priority] ||
-                            PRIORITY_BADGE.MEDIUM
-                          }`}
-                        >
-                          {task.priority || 'MEDIUM'}
-                        </Badge>
+                                            <div className='mb-2 flex items-center justify-between gap-2'>
+                        <div className='flex items-center gap-2'>
+                          <IssueTypeBadge
+                            type={task.issueType}
+                            taskKey={task.taskKey}
+                          />
+                          <Badge
+                            variant='outline'
+                            className={`text-[10px] font-semibold ${
+                              PRIORITY_BADGE[task.priority] ||
+                              PRIORITY_BADGE.MEDIUM
+                            }`}
+                          >
+                            {task.priority || 'MEDIUM'}
+                          </Badge>
+                        </div>
 
-                        {draggable ? (
-                          <GripVertical className='h-3.5 w-3.5 text-muted-foreground opacity-50 group-hover:opacity-100' />
-                        ) : (
-                          <Lock className='h-3.5 w-3.5 text-muted-foreground/70' />
-                        )}
+                        <div className='flex items-center gap-1'>
+                          {canEditTask(task) && onEditTask && (
+                            <button
+                              type='button'
+                              title='Edit task'
+                              aria-label={`Edit ${task.title}`}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                onEditTask(task)
+                              }}
+                              className='rounded p-1 text-muted-foreground transition hover:bg-secondary hover:text-primary'
+                            >
+                              <Pencil className='h-3.5 w-3.5' />
+                            </button>
+                          )}
+
+                          {draggable ? (
+                            <GripVertical className='h-3.5 w-3.5 text-muted-foreground opacity-50 group-hover:opacity-100' />
+                          ) : (
+                            <Lock className='h-3.5 w-3.5 text-muted-foreground/70' />
+                          )}
+                        </div>
                       </div>
+
 
                       <p className='line-clamp-2 text-sm font-medium leading-snug'>
                         {task.title}
